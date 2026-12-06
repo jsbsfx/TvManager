@@ -79,6 +79,7 @@
   <div class="sheet-body">
     <div class="sheet-head"><h2>Ещё</h2><button id="btnClose" class="icon-btn" aria-label="Закрыть">✕</button></div>
 
+    <label class="setting"><span>Вибрация при нажатии</span><input type="checkbox" id="optHaptic" switch></label>
     <button id="btnSleep" class="danger wide">Перевести ТВ в сон</button>
 
     <h3>Как приложение на iPhone</h3>
@@ -95,6 +96,8 @@
 </div>
 
 <div id="toast" class="toast" role="status" hidden></div>
+<!-- iOS 18+: переключение системного switch даёт тактильный отклик (вибрации API в Safari нет) -->
+<label id="hapLabel" for="hap" class="hap" aria-hidden="true"><input type="checkbox" id="hap" switch tabindex="-1"></label>
 <script src="/app.js"></script>
 </body>
 </html>

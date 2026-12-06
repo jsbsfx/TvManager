@@ -101,17 +101,29 @@
       else { const l = document.createElement("b"); l.textContent = (app.name || "?").slice(0, 1); ic.append(l); }
       const name = document.createElement("span"); name.textContent = app.name;
       b.append(ic, name);
-      b.addEventListener("click", () => { if (send({ cmd: "launch", id: app.id })) toast("Открываю «" + app.name + "»", 1500); });
+      b.addEventListener("click", () => { haptic(); if (send({ cmd: "launch", id: app.id })) toast("Открываю «" + app.name + "»", 1500); });
       box.append(b);
     }
   }
+
+  // ---------- тактильный отклик ----------
+  let hapticOn = localStorage.getItem("haptic") !== "0";
+  function haptic() {
+    if (!hapticOn) return;
+    if (navigator.vibrate) { navigator.vibrate(10); return; }   // Android
+    $("hapLabel").click();                                       // iPhone, iOS 18+
+  }
+  $("optHaptic").checked = hapticOn;
+  $("optHaptic").addEventListener("change", () => {
+    hapticOn = $("optHaptic").checked; localStorage.setItem("haptic", hapticOn ? "1" : "0"); haptic();
+  });
 
   // ---------- кнопки с повтором при удержании ----------
   function bindPress(el, action, repeat) {
     let t1 = 0, t2 = 0;
     const stop = () => { clearTimeout(t1); clearInterval(t2); el.classList.remove("pressed"); };
     el.addEventListener("pointerdown", (ev) => {
-      ev.preventDefault(); el.classList.add("pressed"); action();
+      ev.preventDefault(); el.classList.add("pressed"); haptic(); action();
       if (repeat) t1 = setTimeout(() => (t2 = setInterval(action, 110)), 420);
     });
     ["pointerup", "pointercancel", "pointerleave"].forEach((e) => el.addEventListener(e, stop));
@@ -135,7 +147,7 @@
     pad.addEventListener("touchmove", (e) => {
       const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 48) return;
-      moved = true; sx = t.clientX; sy = t.clientY;
+      moved = true; sx = t.clientX; sy = t.clientY; haptic();
       send({ cmd: "key", key: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up") });
     }, { passive: true });
   })();
