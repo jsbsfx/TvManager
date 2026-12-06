@@ -46,6 +46,10 @@ class Manager:
 
     async def _airplay_start(self) -> None:
         await self.lifecycle.pause_foreground()
+        tile = self.registry.apps.get("airplay")
+        rt = self.lifecycle.runtimes.get("airplay")
+        if tile is not None and rt is not None and rt.state.value != "stopped":
+            await self.lifecycle.stop(tile)  # информационный экран не должен закрывать видео
         await self.broadcast("toast", {"message": "AirPlay: повтор экрана"})
         await self.broadcast("airplay", {"active": True})
 

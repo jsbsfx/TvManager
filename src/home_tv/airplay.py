@@ -85,6 +85,9 @@ def main(argv: list[str] | None = None) -> int:
         pass
     pin = load_or_create_pin() if cfg.get("require_pin", True) else None
     full = build_argv(cfg, pin, str(Path.home()))
+    if shutil.which("stdbuf"):
+        # без построчной буферизации вывод uxplay не доходит до журнала systemd
+        full = ["stdbuf", "-oL", "-eL", *full]
     os.execvp(full[0], full)
     return 1  # pragma: no cover
 

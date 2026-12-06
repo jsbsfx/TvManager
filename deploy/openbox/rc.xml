@@ -18,5 +18,7 @@
   <mouse><dragThreshold>8</dragThreshold></mouse>
   <applications>
     <application class="*"><decor>no</decor></application>
+    <!-- окно видео AirPlay (UxPlay/GStreamer): во весь экран, с фокусом -->
+    <application class="GStreamer"><fullscreen>yes</fullscreen><focus>yes</focus></application>
   </applications>
 </openbox_config>

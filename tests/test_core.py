@@ -361,17 +361,27 @@ def test_airplay_watcher(tmp_path, monkeypatch):
     w = airplay_watch.AirPlayWatcher(start, end, dacp=dacp)
     pids = {"value": set()}
     monkeypatch.setattr(airplay_watch, "pids_by_cmdline", lambda _p: pids["value"])
+    raised = []
 
-    async def no_windows():
-        return []
-    monkeypatch.setattr(airplay_watch.windows, "list_windows", no_windows)
-    asyncio.run(w.poll())
+    async def fake_window():
+        return "0x1c00002"
+
+    async def fake_show(wid):
+        raised.append(wid)
+    monkeypatch.setattr(airplay_watch, "find_video_window", fake_window)
+    monkeypatch.setattr(airplay_watch, "show_fullscreen", fake_show)
     dacp.touch()
     asyncio.run(w.poll())
     assert events == []  # uxplay не запущен — файл не в счёт
     pids["value"] = {12345}
     asyncio.run(w.poll())
     asyncio.run(w.poll())
+    assert events == ["start"] and raised == ["0x1c00002"]  # окно выводится один раз
     dacp.unlink()
     asyncio.run(w.poll())
+    dacp.touch()  # краткое переподключение iPhone — не конец сеанса
+    asyncio.run(w.poll())
+    dacp.unlink()
+    for _ in range(airplay_watch.END_POLLS):
+        asyncio.run(w.poll())
     assert events == ["start", "end"]
