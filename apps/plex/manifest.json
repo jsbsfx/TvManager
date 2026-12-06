@@ -7,7 +7,9 @@
   "kind": "app",
   "launch": {
     "argv": [
-      "/snap/bin/plex-htpc"
+      "flatpak",
+      "run",
+      "tv.plex.PlexHTPC"
     ]
   },
   "adapter": "mpris",
@@ -31,15 +33,15 @@
     "timeout_s": 60
   },
   "healthcheck": {
-    "binary": "/snap/bin/plex-htpc"
+    "binary": "/var/lib/flatpak/exports/bin/tv.plex.PlexHTPC"
   },
   "settings_schema": {},
   "install": {
-    "hint": "snap plex-htpc (Plex, Inc.)",
+    "hint": "flatpak tv.plex.PlexHTPC (Flathub)",
     "status": "installed",
-    "source": "snap plex-htpc 1.71.1"
+    "source": "flatpak tv.plex.PlexHTPC 1.70.1; snap plex-htpc давал чёрный экран (Mesa 21.2.6 внутри snap)"
   },
   "media": {
-    "match": "Plex HTPC|plex-htpc|tv\\.plex"
+    "match": "Plex HTPC|plex-htpc|tv\\.plex|plex-bin"
   }
 }

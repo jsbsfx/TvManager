@@ -49,7 +49,7 @@ animations = "full"     # full | reduced | off
 show_clock = true
 parallax = true
 background = "aurora"
-order = ["plex", "youtube", "youtube-atv", "lampa", "hdrezka", "hdrezka-atv",
+order = ["plex", "youtube", "lampa", "hdrezka", "hdrezka-atv",
          "steamlink", "kodi", "retroarch", "airplay",
          "kinopoisk-atv", "rutube-atv", "vkvideo-atv"]
 hidden = []
