@@ -56,6 +56,9 @@ def build_argv(cfg: dict, pin: str | None, home: str) -> list[str]:
             "-dacp", str(dacp_path(home))]
     if cfg.get("h265", False):
         argv.append("-h265")
+    if cfg.get("hls", True):
+        # видео из приложения YouTube на iPhone приходит ссылкой на поток (HLS), а не повтором экрана
+        argv.append("-hls")
     if pin is not None:
         if not PIN_RE.match(pin):
             raise ValueError("PIN: 4 цифры")

@@ -341,6 +341,7 @@ def test_airplay_argv_and_pin(tmp_path):
     assert argv[argv.index("-pin") + 1] == pin and "-reg" in argv
     assert argv[argv.index("-dacp") + 1] == "/home/tv/.uxplay.dacp"
     assert "-pin" not in build_argv({}, None, "/h")
+    assert "-hls" in argv and "-hls" not in build_argv({"hls": False}, None, "/h")
     with pytest.raises(ValueError):
         build_argv({"name": "x; rm -rf /"}, None, "/h")
     with pytest.raises(ValueError):

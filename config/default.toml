@@ -72,6 +72,7 @@ power_double_press_s = 2.5
 enabled = true
 name = "Home TV"
 require_pin = true
+hls = true  # AirPlay-видео (YouTube на iPhone) потоком HLS
 
 [webremote]
 enabled = true
