@@ -92,7 +92,8 @@
 
     const box = $("apps"); box.replaceChildren();
     for (const app of state.apps) {
-      const b = document.createElement("button");
+      const b = document.createElement("label");
+      b.setAttribute("role", "button");
       b.className = "app" + (app.state === "running" ? " running" : "") + (app.id === state.foreground ? " fg" : "");
       const ic = document.createElement("div"); ic.className = "ic";
       const c = Array.isArray(app.colors) ? app.colors.filter((x) => HEX.test(x)) : [];
@@ -100,22 +101,38 @@
       if (app.icon) { const img = document.createElement("img"); img.alt = ""; img.src = "/apps/" + encodeURIComponent(app.id) + "/icon"; ic.append(img); }
       else { const l = document.createElement("b"); l.textContent = (app.name || "?").slice(0, 1); ic.append(l); }
       const name = document.createElement("span"); name.textContent = app.name;
-      b.append(ic, name);
-      b.addEventListener("click", () => { haptic(); if (send({ cmd: "launch", id: app.id })) toast("Открываю «" + app.name + "»", 1500); });
+      const sw = document.createElement("input");
+      sw.type = "checkbox"; sw.setAttribute("switch", ""); sw.className = "hsw"; sw.tabIndex = -1; sw.disabled = !hapticOn;
+      b.append(ic, name, sw); b.classList.add("tap");
+      b.addEventListener("click", (e) => { if (e.target.tagName === "INPUT") return; haptic(); if (send({ cmd: "launch", id: app.id })) toast("Открываю «" + app.name + "»", 1500); });
       box.append(b);
     }
   }
 
   // ---------- тактильный отклик ----------
+  // Safari не даёт вибрацию из JS. Зато нажатие пальцем по <label> системного переключателя
+  // (<input type=checkbox switch>) iOS 18+ сопровождает тактильным щелчком. Поэтому каждая
+  // кнопка пульта — такой label со скрытым switch; при выключенной отдаче switch отключён.
   let hapticOn = localStorage.getItem("haptic") !== "0";
-  function haptic() {
-    if (!hapticOn) return;
-    if (navigator.vibrate) { navigator.vibrate(10); return; }   // Android
-    $("hapLabel").click();                                       // iPhone, iOS 18+
+  function makeTap(el) {
+    const lab = document.createElement("label");
+    for (const a of el.attributes) lab.setAttribute(a.name, a.value);
+    lab.classList.add("tap");
+    lab.setAttribute("role", "button");
+    while (el.firstChild) lab.append(el.firstChild);
+    const sw = document.createElement("input");
+    sw.type = "checkbox"; sw.setAttribute("switch", ""); sw.className = "hsw"; sw.tabIndex = -1;
+    sw.setAttribute("aria-hidden", "true"); sw.disabled = !hapticOn;
+    lab.append(sw);
+    el.replaceWith(lab);
+    return lab;
   }
+  function applyHaptic() { document.querySelectorAll(".hsw").forEach((x) => (x.disabled = !hapticOn)); }
+  function haptic() { if (hapticOn && navigator.vibrate) navigator.vibrate(10); }   // Android
+  document.querySelectorAll("#remote [data-key], #remote [data-vol], #btnMute").forEach(makeTap);
   $("optHaptic").checked = hapticOn;
   $("optHaptic").addEventListener("change", () => {
-    hapticOn = $("optHaptic").checked; localStorage.setItem("haptic", hapticOn ? "1" : "0"); haptic();
+    hapticOn = $("optHaptic").checked; localStorage.setItem("haptic", hapticOn ? "1" : "0"); applyHaptic(); haptic();
   });
 
   // ---------- кнопки с повтором при удержании ----------
@@ -123,9 +140,8 @@
     let t1 = 0, t2 = 0;
     const stop = () => { clearTimeout(t1); clearInterval(t2); el.classList.remove("pressed"); };
     // Safari даёт тактильный щелчок только из события отпускания (активация пользователем)
-    el.addEventListener("pointerup", () => { if (el.classList.contains("pressed") && !navigator.vibrate) haptic(); });
     el.addEventListener("pointerdown", (ev) => {
-      ev.preventDefault(); el.classList.add("pressed"); if (navigator.vibrate) haptic(); action();
+      ev.preventDefault(); el.classList.add("pressed"); haptic(); action();
       if (repeat) t1 = setTimeout(() => (t2 = setInterval(action, 110)), 420);
     });
     ["pointerup", "pointercancel", "pointerleave"].forEach((e) => el.addEventListener(e, stop));
@@ -149,10 +165,9 @@
     pad.addEventListener("touchmove", (e) => {
       const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 48) return;
-      moved = true; sx = t.clientX; sy = t.clientY; if (navigator.vibrate) haptic();
+      moved = true; sx = t.clientX; sy = t.clientY; haptic();
       send({ cmd: "key", key: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up") });
     }, { passive: true });
-    pad.addEventListener("touchend", () => { if (moved && !navigator.vibrate) haptic(); }, { passive: true });
   })();
 
   // ---------- текст ----------
@@ -175,7 +190,8 @@
         const s = document.createElement("small"); s.textContent = "с " + new Date(dev.created * 1000).toLocaleDateString("ru-RU");
         info.append(n, s); li.append(info);
         if (dev.id !== d.current) {
-          const b = document.createElement("button"); b.textContent = "Отключить";
+          const b = document.createElement("label");
+      b.setAttribute("role", "button"); b.textContent = "Отключить";
           b.addEventListener("click", async () => {
             if (!confirm("Отключить «" + dev.name + "»?")) return;
             try { await api("/api/devices/" + encodeURIComponent(dev.id) + "/revoke", {}); loadDevices(); } catch (e) { toast(e.message); }
