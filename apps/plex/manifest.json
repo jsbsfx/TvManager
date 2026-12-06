@@ -24,8 +24,8 @@
   "input_profile": "remote",
   "icon": "icon.svg",
   "colors": [
-    "#e5a00d",
-    "#3a2a05"
+    "#2b2b2b",
+    "#0e0e0e"
   ],
   "tagline": "Фильмы и сериалы с вашего Plex-сервера",
   "window": {
