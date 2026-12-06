@@ -122,8 +122,10 @@
   function bindPress(el, action, repeat) {
     let t1 = 0, t2 = 0;
     const stop = () => { clearTimeout(t1); clearInterval(t2); el.classList.remove("pressed"); };
+    // Safari даёт тактильный щелчок только из события отпускания (активация пользователем)
+    el.addEventListener("pointerup", () => { if (el.classList.contains("pressed") && !navigator.vibrate) haptic(); });
     el.addEventListener("pointerdown", (ev) => {
-      ev.preventDefault(); el.classList.add("pressed"); haptic(); action();
+      ev.preventDefault(); el.classList.add("pressed"); if (navigator.vibrate) haptic(); action();
       if (repeat) t1 = setTimeout(() => (t2 = setInterval(action, 110)), 420);
     });
     ["pointerup", "pointercancel", "pointerleave"].forEach((e) => el.addEventListener(e, stop));
@@ -147,9 +149,10 @@
     pad.addEventListener("touchmove", (e) => {
       const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 48) return;
-      moved = true; sx = t.clientX; sy = t.clientY; haptic();
+      moved = true; sx = t.clientX; sy = t.clientY; if (navigator.vibrate) haptic();
       send({ cmd: "key", key: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up") });
     }, { passive: true });
+    pad.addEventListener("touchend", () => { if (moved && !navigator.vibrate) haptic(); }, { passive: true });
   })();
 
   // ---------- текст ----------
