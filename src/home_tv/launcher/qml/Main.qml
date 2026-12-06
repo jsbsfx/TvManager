@@ -111,12 +111,6 @@ Window {
                 color: theme.text
                 font.pixelSize: 84; font.weight: Font.Bold
             }
-            Text {
-                text: current.tagline || ""
-                color: theme.sub
-                font.pixelSize: 32
-                width: 1100; wrapMode: Text.WordWrap
-            }
             Row {
                 spacing: 14
                 Rectangle {
