@@ -67,6 +67,7 @@ FocusScope {
         { key: "network", title: "Сеть", value: (net.addresses || []).map(function (a) { return a.iface + " " + a.ip }).join(", ") || "нет подключения" },
         { key: "hostname", title: "Имя устройства", value: net.hostname || "" },
         { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
+        { key: "android_autoclose_min", title: "Автозакрытие Android", value: autocloseLabel(ui.android_autoclose_min === undefined ? 10 : ui.android_autoclose_min) },
         { key: "keep_alive", title: "YouTube для трансляций", value: ui.keep_alive === false ? "закрывать как все" : "не закрывать" },
         { key: "max_apps", title: "Открытых приложений", value: maxAppsLabel(ui.max_apps) }
     ]
@@ -103,6 +104,11 @@ FocusScope {
             var cur = ui.autoclose_min === undefined ? 30 : ui.autoclose_min
             var i = autocloseSteps.indexOf(cur); if (i < 0) i = 4
             tv.setUi("autoclose_min", autocloseSteps[Math.max(0, Math.min(autocloseSteps.length - 1, i + dir))])
+        }
+        else if (k === "android_autoclose_min") {
+            var ac = ui.android_autoclose_min === undefined ? 10 : ui.android_autoclose_min
+            var ai = autocloseSteps.indexOf(ac); if (ai < 0) ai = 2
+            tv.setUi("android_autoclose_min", autocloseSteps[Math.max(0, Math.min(autocloseSteps.length - 1, ai + dir))])
         }
         else if (k === "max_apps") {
             var j = maxAppsSteps.indexOf(maxAppsValue()); if (j < 0) j = 2

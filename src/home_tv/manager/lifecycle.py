@@ -101,6 +101,7 @@ class Lifecycle:
         self.crash_retries = crash_retries
         self.launcher_title = launcher_title
         self.unload_after_s = unload_after_s  # 0 — не выгружать
+        self.android_off_after_s = 0.0  # Android не используется дольше — выключить целиком (0 — нет)
         self.keep_alive = set(keep_alive or [])
         self.wake_on_play_enabled = wake_on_play
         self.max_apps = max_apps  # сколько приложений держать открытыми (0 — без ограничения)
@@ -386,9 +387,10 @@ class Lifecycle:
         await self._set(rt, State.STOPPED)
         return {"status": "stopped"}
 
-    async def stop_android(self) -> list[str]:
+    async def stop_android(self, show_launcher: bool = True) -> list[str]:
         """Выключить Android целиком (долгое «Назад» на плитке «Android»): все Android-плитки
-        закрываются, служба общего Android останавливается."""
+        закрываются, служба общего Android останавливается. show_launcher=False — когда
+        Android выключается сам (автозакрытие), а на экране может быть другое приложение."""
         closed = []
         for rt in self.runtimes.values():
             if not rt.shared_window or rt.state == State.STOPPED:
@@ -407,7 +409,8 @@ class Lifecycle:
             closed.append(rt.manifest.id)
         log.info("выключаю Android целиком (закрыты: %s)", ", ".join(closed) or "—")
         await run(["systemctl", "--user", "stop", ANDROID_SERVICE], timeout=30)
-        await self.show_launcher()
+        if show_launcher:
+            await self.show_launcher()
         return closed
 
     def _shared_open(self) -> bool:
@@ -480,14 +483,16 @@ class Lifecycle:
         return status.get("playback") == "Playing"
 
     async def unload_idle(self, now: float | None = None) -> list[str]:
-        """Закрывает приложения, простаивающие в фоне дольше unload_after_s."""
-        if self.unload_after_s <= 0:
-            return []
+        """Закрывает приложения, простаивающие в фоне дольше unload_after_s; Android
+        (общий для Android-плиток) — по своей настройке android_off_after_s."""
         now = time.monotonic() if now is None else now
-        unloaded = []
+        unloaded = await self._android_idle_off(now)
+        if self.unload_after_s <= 0:
+            return unloaded
         for rt in list(self.runtimes.values()):
             m = rt.manifest
             if (rt.state != State.BACKGROUND or rt.background_since is None or m.kind == "service"
+                    or rt.shared_window
                     or m.id in self.keep_alive or now - rt.background_since < self.unload_after_s):
                 continue
             if await self._is_playing(rt):
@@ -498,6 +503,22 @@ class Lifecycle:
             await self.stop(m)
             unloaded.append(m.id)
         return unloaded
+
+    async def _android_idle_off(self, now: float) -> list[str]:
+        """Все открытые Android-плитки в фоне дольше android_off_after_s (считая от ухода
+        в фон последней) — выключить Android целиком, в фоне его не держим."""
+        if self.android_off_after_s <= 0:
+            return []
+        shared = [rt for rt in self.runtimes.values()
+                  if rt.shared_window and rt.state not in (State.STOPPED, State.FAILED)]
+        if not shared or any(rt.state != State.BACKGROUND or rt.background_since is None
+                             for rt in shared):
+            return []
+        idle = now - max(rt.background_since for rt in shared)
+        if idle < self.android_off_after_s:
+            return []
+        log.info("Android не используется %.0f мин — выключаю", idle / 60)
+        return await self.stop_android(show_launcher=False)
 
     # ---------- подхват уже запущенных ----------
     async def adopt_running(self, manifests: list[Manifest]) -> list[str]:

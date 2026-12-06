@@ -14,13 +14,13 @@ FocusScope {
     function close() { opacity = 0; armed = ""; closed() }
 
     readonly property var items: [
-        { action: "suspend", title: "Сон", glyph: "☾" },
-        { action: "reboot", title: "Перезагрузка", glyph: "↻" },
-        { action: "poweroff", title: "Выключение", glyph: "⏻" },
-        { action: "cancel", title: "Отмена", glyph: "✕" }
+        { action: "suspend", title: "Сон", glyph: "moon" },
+        { action: "reboot", title: "Перезагрузка", glyph: "restart" },
+        { action: "poweroff", title: "Выключение", glyph: "power" },
+        { action: "cancel", title: "Отмена", glyph: "close" }
     ]
 
-    Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.7) }
+    Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.9) }  // фон почти не виден — меню читается
 
     Column {
         anchors.centerIn: parent
@@ -47,8 +47,8 @@ FocusScope {
                     color: parent.hl ? (root.armed === modelData.action ? "#dc2626" : "white") : Qt.rgba(1, 1, 1, 0.12)
                     scale: parent.hl ? 1.1 : 1.0
                     Behavior on scale { NumberAnimation { duration: theme.dur } }
-                    Text { anchors.centerIn: parent; text: modelData.glyph; font.pixelSize: 84
-                           color: parent.parent.hl && root.armed !== modelData.action ? "#111" : "white" }
+                    GlyphIcon { anchors.centerIn: parent; kind: modelData.glyph; size: 96
+                                color: parent.parent.hl && root.armed !== modelData.action ? "#111" : "white" }
                 }
                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.title
                        color: "white"; font.pixelSize: 30 }

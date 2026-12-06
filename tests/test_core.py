@@ -768,3 +768,34 @@ def test_ui_tile_labels_modes(tmp_path):
         with pytest.raises(ValueError):
             cfg.set_ui("tile_labels", bad)
     assert json.loads((tmp_path / "ui.json").read_text()) == {"tile_labels": False}
+
+
+def test_android_idle_off(tmp_path):
+    from home_tv.manager.lifecycle import Lifecycle, State
+
+    async def emit(*_a):
+        pass
+
+    lc = Lifecycle(emit, unload_after_s=60)
+    calls = []
+
+    async def fake_off(show_launcher=True):
+        calls.append(show_launcher)
+        return ["android"]
+
+    async def fake_stop(m):
+        calls.append(("stop", m.id))
+    lc.stop_android, lc.stop = fake_off, fake_stop
+    for app_id in ("android", "vk"):
+        rt = lc.runtime(parse_manifest(good(app_id, window={"wm_class": "^N/A$", "shared": True}),
+                                       tmp_path / app_id))
+        rt.state, rt.background_since = State.BACKGROUND, 0.0
+    lc.runtimes["vk"].background_since = 100.0
+    # выключено настройкой — общее автозакрытие Android не трогает
+    assert asyncio.run(lc.unload_idle(now=1000.0)) == [] and calls == []
+    lc.android_off_after_s = 600
+    assert asyncio.run(lc.unload_idle(now=650.0)) == []          # с ухода последней прошло 550 с
+    lc.runtimes["vk"].state = State.FOREGROUND
+    assert asyncio.run(lc.unload_idle(now=800.0)) == []          # Android на экране
+    lc.runtimes["vk"].state = State.BACKGROUND
+    assert asyncio.run(lc.unload_idle(now=800.0)) == ["android"] and calls == [False]

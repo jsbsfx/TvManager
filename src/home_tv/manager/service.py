@@ -62,6 +62,7 @@ class Manager:
             wake_on_play=bool(config.get("apps.wake_on_play", True)),
             max_apps=int(config.get("ui.max_apps", 0) or 0),
         )
+        self.lifecycle.android_off_after_s = self._android_autoclose_s()
         # затемнение при переключении: настройка ui.window_fade, выключено вместе с анимациями
         self.lifecycle.fader = Fader(lambda: self.config.get("ui.window_fade", True) is not False
                                      and self.config.get("ui.animations", "full") != "off")
@@ -245,6 +246,11 @@ class Manager:
         if self.config.get("apps.background_policy", "keep") != "unload":
             return 0.0
         return 60.0 * float(self.config.get("apps.unload_after_min", 0))
+
+    def _android_autoclose_s(self) -> float:
+        """Выключать Android, если он не используется (ui.android_autoclose_min; 0 — нет)."""
+        v = self.config.get("ui.android_autoclose_min", 10)
+        return 60.0 * v if isinstance(v, int) and not isinstance(v, bool) else 0.0
 
     async def _airplay_start(self) -> None:
         await self.lifecycle.pause_foreground()
@@ -471,6 +477,8 @@ class Manager:
                 await self.broadcast("apps.changed", {})
             if params.get("key") == "autoclose_min":
                 self.lifecycle.unload_after_s = self._autoclose_s()
+            if params.get("key") == "android_autoclose_min":
+                self.lifecycle.android_off_after_s = self._android_autoclose_s()
             if params.get("key") == "keep_alive":
                 self.lifecycle.keep_alive = set(self._keep_alive())
             if params.get("key") == "max_apps":
