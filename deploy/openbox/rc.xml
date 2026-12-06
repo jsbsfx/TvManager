@@ -6,6 +6,8 @@
   <desktops><number>1</number></desktops>
   <keyboard>
     <keybind key="XF86HomePage"><action name="Execute"><command>/opt/home-tv/bin/home-tv-ctl home</command></action></keybind>
+    <!-- Меню пульта: в приложении — переключение на предыдущее, в лаунчере — настройки -->
+    <keybind key="Menu"><action name="Execute"><command>/opt/home-tv/bin/home-tv-ctl menu</command></action></keybind>
     <keybind key="XF86AudioRaiseVolume"><action name="Execute"><command>/opt/home-tv/bin/home-tv-ctl volume 5</command></action></keybind>
     <keybind key="XF86AudioLowerVolume"><action name="Execute"><command>/opt/home-tv/bin/home-tv-ctl volume -5</command></action></keybind>
     <keybind key="XF86AudioMute"><action name="Execute"><command>/opt/home-tv/bin/home-tv-ctl volume mute</command></action></keybind>

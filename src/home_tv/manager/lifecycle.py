@@ -221,26 +221,27 @@ class Lifecycle:
 
     # ---------- фокус ----------
     async def bring_to_front(self, rt: AppRuntime, fade: bool = True) -> None:
-        fading = None
-        if fade and self.fader and self.foreground != rt.manifest.id:
-            fading = asyncio.create_task(self.fader.out())  # гаснет, пока ставится пауза
+        fading = fade and self.fader is not None and self.foreground != rt.manifest.id
+        t0 = t1 = time.monotonic()
         try:
+            # пауза (может занять секунду) — пока старое окно ещё видно; темно только на смену окна
             if self.foreground and self.foreground != rt.manifest.id:
                 await self.pause_foreground()
             if not rt.window_id or not any(w.wid == rt.window_id for w in await windows.list_windows()):
                 win = await self._find_window(rt)
                 rt.window_id = win.wid if win else None
+            t1 = time.monotonic()
             if fading:
-                await fading
+                await self.fader.out()
             if rt.window_id:
                 if rt.manifest.window.get("fullscreen", True):
                     await windows.fullscreen(rt.window_id)
                 await windows.activate(rt.window_id)
         finally:
             if fading:
-                if not fading.done():
-                    fading.cancel()
                 await self.fader.into()
+                log.info("переключение на %s: пауза %.2f с, смена окна %.2f с",
+                         rt.manifest.id, t1 - t0, time.monotonic() - t1)
         if rt.muted_by_manager:
             await audio.mute_streams(rt.all_pids(), False, rt.manifest.media_match)
             rt.muted_by_manager = False
@@ -302,11 +303,11 @@ class Lifecycle:
         return current if current in alive else None
 
     async def home(self) -> dict:
-        fading = asyncio.create_task(self.fader.out()) if self.fader and self.foreground else None
+        fading = self.fader is not None and self.foreground is not None
         try:
             result = await self.pause_foreground()
             if fading:
-                await fading
+                await self.fader.out()
             await self.show_launcher()
         finally:
             if fading:

@@ -48,32 +48,26 @@ class Manager:
                                      and self.config.get("ui.animations", "full") != "off")
         self.weather = Weather(config, self.broadcast)
         self._power_key_at = 0.0
-        self._home_at = 0.0
-        self._home_from: str | None = None
         self._home_lock = asyncio.Lock()
         self.airplay = AirPlayWatcher(self._airplay_start, self._airplay_end)
 
-    async def home_pressed(self) -> dict:
-        """«Домой»: одно нажатие — лаунчер; второе в течение remote.home_double_press_s —
-        переключение на предыдущее приложение (то, что было на экране до текущего).
+    async def menu_pressed(self) -> dict:
+        """«Меню»: в приложении — переключение на предыдущее открытое (повторное нажатие
+        возвращает обратно); в лаунчере — его собственное меню (настройки)."""
+        async with self._home_lock:
+            cur = self.lifecycle.foreground
+            if cur is None:
+                await self.broadcast("launcher.menu", {})
+                return {"action": "launcher_menu"}
+            target = self.lifecycle.previous_app(cur)
+            if not target or target == cur or target not in self.registry.apps:
+                await self.broadcast("toast", {"message": "Других открытых приложений нет"})
+                return {"action": "none"}
+            log.info("Меню: %s → %s", cur, target)
+            return await self.lifecycle.launch(self.registry.apps[target])
 
-        Нажатия обрабатываются строго по очереди: первое (пауза + лаунчер) занимает до секунды,
-        и без очереди его «лаунчер» мог выйти поверх уже открытого вторым нажатием приложения.
-        Время нажатия берётся в момент прихода команды, а не после ожидания очереди."""
-        now = time.monotonic()
-        window = float(self.config.get("remote.home_double_press_s", 1.0))
-        log.info("Домой: %.2f с после прошлого нажатия", now - self._home_at if self._home_at else -1)
-        if self._home_at and now - self._home_at <= window:
-            self._home_at = 0.0
-            async with self._home_lock:
-                target = self.lifecycle.previous_app(self._home_from)
-                log.info("Домой ×2: %s → %s", self._home_from, target)
-                if target and target in self.registry.apps:
-                    await self.broadcast("toast", {"message": f"→ {self.registry.apps[target].name}"})
-                    return await self.lifecycle.launch(self.registry.apps[target])
-                return {"status": "no_previous"}
-        self._home_at = now
-        self._home_from = self.lifecycle.foreground
+    async def home_pressed(self) -> dict:
+        """«Домой»: пауза текущего приложения и лаунчер. Нажатия выполняются по очереди."""
         async with self._home_lock:
             return await self.lifecycle.home()
 
@@ -172,6 +166,8 @@ class Manager:
             return await self.lifecycle.launch(self._app(params))
         if method == "app.stop":
             return await self.lifecycle.stop(self._app(params))
+        if method == "menu":
+            return await self.menu_pressed()
         if method == "home":
             return await self.home_pressed()
         if method == "status":
@@ -231,6 +227,8 @@ class Manager:
                 return {"ok": await self.play_pause()}
             if name == "home":
                 return await self.home_pressed()
+            if name == "menu":
+                return await self.menu_pressed()
             try:
                 return {"ok": await inputs.key(str(name))}
             except ValueError as exc:

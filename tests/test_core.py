@@ -564,7 +564,7 @@ def test_max_apps_waits_for_new_app_on_screen(tmp_path):
     asyncio.run(scenario())
 
 
-def test_previous_app_for_double_home(tmp_path):
+def test_previous_app_for_menu_switch(tmp_path):
     from home_tv.manager.lifecycle import Lifecycle, State
 
     async def emit(*_a):
@@ -582,7 +582,7 @@ def test_previous_app_for_double_home(tmp_path):
     assert Lifecycle(emit).previous_app(None) is None
 
 
-def test_double_home_waits_for_first_press(tmp_path):
+def test_menu_switches_apps_and_opens_launcher_menu(tmp_path):
     from home_tv.manager import service as svc
 
     order = []
@@ -590,13 +590,8 @@ def test_double_home_waits_for_first_press(tmp_path):
     class FakeLC:
         foreground = "kodi"
 
-        async def home(self):
-            await asyncio.sleep(0.3)  # пауза приложения и вывод лаунчера — небыстро
-            order.append("home")
-            return {}
-
         def previous_app(self, current):
-            return "youtube" if current == "kodi" else None
+            return "youtube" if current == "kodi" else current
 
         async def launch(self, m):
             order.append("launch " + m.id)
@@ -608,17 +603,49 @@ def test_double_home_waits_for_first_press(tmp_path):
 
     async def scenario():
         mgr = svc.Manager.__new__(svc.Manager)
-        mgr.config = Config({"remote": {"home_double_press_s": 0.8}}, tmp_path / "ui.json")
         mgr.lifecycle = FakeLC()
         mgr.registry = type("R", (), {"apps": {"youtube": M()}})()
-        mgr._home_at, mgr._home_from, mgr._home_lock = 0.0, None, asyncio.Lock()
+        mgr._home_lock = asyncio.Lock()
 
-        async def bc(*_a):
-            pass
+        async def bc(name, data):
+            order.append(name)
         mgr.broadcast = bc
-        first = asyncio.create_task(mgr.home_pressed())
-        await asyncio.sleep(0.05)
-        await mgr.home_pressed()
-        await first
-        assert order == ["home", "launch youtube"]  # лаунчер не выходит поверх приложения
+        await mgr.menu_pressed()                    # из Kodi — в YouTube
+        mgr.lifecycle.foreground = None
+        await mgr.menu_pressed()                    # в лаунчере — его меню
+        mgr.lifecycle.foreground = "youtube"
+        mgr.lifecycle.previous_app = lambda c: c    # других открытых нет
+        await mgr.menu_pressed()
+        assert order == ["launch youtube", "launcher.menu", "toast"]
+    asyncio.run(scenario())
+
+
+def test_fader_always_returns_to_full_brightness():
+    from home_tv.manager import fade
+
+    class FakeX:
+        def __init__(self):
+            self.levels = []
+
+        def set_level(self, v):
+            self.levels.append(v)
+
+    async def scenario():
+        f = fade.Fader()
+        fx = FakeX()
+        f._gamma_sync = lambda: fx
+        await f.restore()
+        f._x = fx
+        await f.out()
+        assert f.level == 0.0 and fx.levels[-1] == 0.0
+        await f.into()
+        await asyncio.sleep(0.2)
+        assert f.level == 1.0 and fx.levels[-1] == 1.0
+        # затемнили и «забыли» проявить (отмена запроса) — сторож вернёт яркость
+        t = asyncio.create_task(f.out())
+        await asyncio.sleep(0.01)
+        t.cancel()
+        await asyncio.sleep(fade.WATCHDOG_S + 0.3)
+        assert f.level == 1.0 and fx.levels[-1] == 1.0
+        f._task.cancel()
     asyncio.run(scenario())

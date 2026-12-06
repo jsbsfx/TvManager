@@ -22,6 +22,7 @@ class Bridge(QObject):
     weatherChanged = Signal()
     pairingShow = Signal("QVariantMap")
     pairingHide = Signal()
+    menuKey = Signal()
 
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
@@ -169,6 +170,8 @@ class Bridge(QObject):
             self.pairingShow.emit(data)
         elif name == "pairing.hide":
             self.pairingHide.emit()
+        elif name == "launcher.menu":
+            self.menuKey.emit()
         elif name == "launcher.show":
             self.showLauncher.emit()
             self._send("status")

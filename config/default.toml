@@ -82,8 +82,6 @@ wm_class = "home-tv-launcher"
 # Клавиши X11, перехватываемые глобально Openbox (см. deploy/openbox/rc.xml)
 home_keys = ["XF86HomePage", "Super_L"]
 power_double_press_s = 2.5
-# двойное нажатие «Домой» — переключение на предыдущее приложение (окно, с)
-home_double_press_s = 1.0
 
 [airplay]
 enabled = true

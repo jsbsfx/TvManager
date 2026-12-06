@@ -2,6 +2,7 @@
 
 Примеры:
   home-tv-ctl home
+  home-tv-ctl menu
   home-tv-ctl volume +5 | -5 | mute
   home-tv-ctl launch plex
   home-tv-ctl apps
@@ -45,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     cmd, rest = args[0], args[1:]
     if cmd == "home":
         msg = call("home")
+    elif cmd == "menu":
+        msg = call("menu")
     elif cmd == "volume" and rest:
         if rest[0] == "mute":
             msg = call("volume.mute")

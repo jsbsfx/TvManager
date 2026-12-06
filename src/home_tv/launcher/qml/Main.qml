@@ -63,6 +63,11 @@ Window {
 
     Connections {
         target: tv
+        // «Меню» перехватывает Openbox (в приложениях оно переключает окна) — в лаунчере приходит сюда
+        function onMenuKey() {
+            if (settings.opacity > 0) settings.close()
+            else if (zone === "grid" || zone === "top") focusZone("settings")
+        }
         function onShowLauncher() { win.raise(); win.requestActivate(); if (zone === "grid") grid.forceActiveFocus() }
         function onToast(msg) { toast.show(msg) }
     }
