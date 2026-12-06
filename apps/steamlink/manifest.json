@@ -19,8 +19,8 @@
   "input_profile": "gamepad-passthrough",
   "icon": "icon.svg",
   "colors": [
-    "#1b2838",
-    "#0a1018"
+    "#14213d",
+    "#2a6db0"
   ],
   "tagline": "Игры с вашего ПК по сети, до 1080p60",
   "window": {
