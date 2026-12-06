@@ -386,6 +386,30 @@ class Lifecycle:
         await self._set(rt, State.STOPPED)
         return {"status": "stopped"}
 
+    async def stop_android(self) -> list[str]:
+        """Выключить Android целиком (долгое «Назад» на плитке «Android»): все Android-плитки
+        закрываются, служба общего Android останавливается."""
+        closed = []
+        for rt in self.runtimes.values():
+            if not rt.shared_window or rt.state == State.STOPPED:
+                continue
+            rt.user_stopped = True
+            for p in rt.all_pids():
+                try:
+                    os.kill(p, signal.SIGTERM)   # плитка тихо завершается, Android не трогает
+                except (ProcessLookupError, PermissionError):
+                    pass
+            if self.foreground == rt.manifest.id:
+                self.foreground = None
+            rt.proc = rt.pid = rt.window_id = None
+            rt.known_pids = set()
+            await self._set(rt, State.STOPPED)
+            closed.append(rt.manifest.id)
+        log.info("выключаю Android целиком (закрыты: %s)", ", ".join(closed) or "—")
+        await run(["systemctl", "--user", "stop", ANDROID_SERVICE], timeout=30)
+        await self.show_launcher()
+        return closed
+
     def _shared_open(self) -> bool:
         return any(r.shared_window and r.state not in (State.STOPPED, State.FAILED)
                    and (r.all_pids() or r.lock.locked())

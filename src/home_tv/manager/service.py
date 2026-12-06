@@ -207,6 +207,10 @@ class Manager:
             cur = self.lifecycle.foreground
             if cur is None or cur not in self.registry.apps:
                 return {"action": "none"}
+            if cur == ANDROID_TILE:
+                await self.broadcast("toast", {"message": "Android: выключен"})
+                await self.lifecycle.stop_android()
+                return {"action": "closed", "app": cur}
             log.info("долгое «Назад»: закрываю %s", cur)
             await self.broadcast("toast", {"message": f"{self.registry.apps[cur].name}: закрыто"})
             await self.lifecycle.stop(self.registry.apps[cur])
