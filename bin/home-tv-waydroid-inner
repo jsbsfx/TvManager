@@ -16,7 +16,13 @@ app_name() {
 }
 find_win() {
     [ -n "$NAME" ] && [ -n "$HOME_TV_X_DISPLAY" ] || return
-    DISPLAY="$HOME_TV_X_DISPLAY" xdotool search --name "^$NAME\$" 2>/dev/null | head -1
+    win_titles | awk -F '\t' -v n="$NAME" '$2 == n { print $1; exit }'
+}
+# «id<TAB>заголовок» окон основного X (у окна cage заголовок только в _NET_WM_NAME —
+# xdotool его не видит, wmctrl видит)
+win_titles() {
+    DISPLAY="$HOME_TV_X_DISPLAY" wmctrl -l 2>/dev/null |
+        awk '{ id = $1; $1 = $2 = $3 = ""; sub(/^ +/, ""); print id "\t" $0 }'
 }
 
 # Android грузится до минуты; пока он не готов, запуск теряется — повторяем каждые 5 с,
@@ -37,11 +43,19 @@ if [ -z "$WID" ]; then
 fi
 log "открыто «$NAME»"
 
-# заголовок окна сменился и держится 2 с — приложение закрыли
+# Выход из приложения: 2 с на экране рабочий стол Android (заголовок «Waydroid») или
+# процесс приложения исчез (вышло само/упало — заголовок окна тогда не меняется).
+# Процессы Android видны на хосте: имя процесса = имя пакета.
+# Диалоги (разрешения и т.п.) меняют заголовок на свой — это не выход.
 away=0
 while kill -0 "$UI" 2>/dev/null; do
-    T=$(DISPLAY="$HOME_TV_X_DISPLAY" xdotool getwindowname "$WID" 2>/dev/null) || break
-    if [ "$T" = "$NAME" ]; then away=0; else away=$((away + 1)); fi
+    T=$(win_titles | awk -F '\t' -v w="$WID" '$1 == w { print $2; exit }')
+    [ -n "$T" ] || break   # окна нет — cage закрыли
+    if [ "$T" = "Waydroid" ] || ! pgrep -f "^$PKG\$" >/dev/null; then
+        away=$((away + 1))
+    else
+        away=0
+    fi
     [ "$away" -ge 4 ] && break
     sleep 0.5
 done

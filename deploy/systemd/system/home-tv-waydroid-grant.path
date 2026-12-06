@@ -1,0 +1,9 @@
+[Unit]
+Description=Home TV: следить за установкой Android-приложений
+
+[Path]
+# список пакетов Android; @TV_HOME@ подставляет install.sh
+PathChanged=@TV_HOME@/.local/share/waydroid/data/system/packages.xml
+
+[Install]
+WantedBy=multi-user.target

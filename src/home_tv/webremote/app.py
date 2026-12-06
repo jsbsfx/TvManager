@@ -358,6 +358,9 @@ async def handle_command(remote: Remote, msg: Any) -> dict | None:
     if cmd == "mute":
         await remote.ipc.call("volume.mute")
         return None
+    if cmd == "close":  # долгое «Назад»: закрыть приложение на экране
+        await remote.ipc.call("app.close_foreground", timeout=30)
+        return None
     if cmd == "launch":
         app_id = msg.get("id")
         if not isinstance(app_id, str) or not any(a["id"] == app_id for a in remote.state["apps"]):

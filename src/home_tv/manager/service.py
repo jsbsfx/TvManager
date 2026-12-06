@@ -20,6 +20,7 @@ from . import audio, inputs, power, windows
 from .adapters import get_adapter
 from .airplay_watch import AirPlayWatcher
 from .fade import Fader
+from .keyhold import BackHold
 from .pointer import Pointer
 from .lifecycle import Lifecycle
 from .proc import run
@@ -49,6 +50,7 @@ class Manager:
                                      and self.config.get("ui.animations", "full") != "off")
         self.weather = Weather(config, self.broadcast)
         self.pointer = Pointer()
+        self.back_hold = BackHold(self.close_foreground)
         self._display_pending: dict | None = None
         self._display_available: list[str] | None = None
         self._power_key_at = 0.0
@@ -156,6 +158,18 @@ class Manager:
             log.info("Меню: %s → %s", cur, target)
             return await self.lifecycle.launch(self.registry.apps[target])
 
+    async def close_foreground(self) -> dict:
+        """Долгое «Назад»: закрыть приложение на экране и вернуться в лаунчер."""
+        async with self._home_lock:
+            cur = self.lifecycle.foreground
+            if cur is None or cur not in self.registry.apps:
+                return {"action": "none"}
+            log.info("долгое «Назад»: закрываю %s", cur)
+            await self.broadcast("toast", {"message": f"{self.registry.apps[cur].name}: закрыто"})
+            await self.lifecycle.stop(self.registry.apps[cur])
+            await self.lifecycle.show_launcher()
+            return {"action": "closed", "app": cur}
+
     async def home_pressed(self) -> dict:
         """«Домой»: пауза текущего приложения и лаунчер. Нажатия выполняются по очереди."""
         async with self._home_lock:
@@ -261,6 +275,8 @@ class Manager:
             return await self.menu_pressed()
         if method == "home":
             return await self.home_pressed()
+        if method == "app.close_foreground":
+            return await self.close_foreground()
         if method == "status":
             return {
                 "foreground": self.lifecycle.foreground,
@@ -473,6 +489,7 @@ class Manager:
         except Exception:
             log.exception("ошибка подхвата запущенных приложений")
         asyncio.create_task(self.lifecycle.monitor())
+        self.back_hold.start()
         asyncio.create_task(self.weather.loop())
         asyncio.create_task(self.airplay_loop())
         async with server:

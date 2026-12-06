@@ -1,0 +1,8 @@
+[Unit]
+Description=Home TV: все разрешения Android-приложениям (Waydroid)
+
+[Service]
+Type=oneshot
+# дать Android дописать установку
+ExecStartPre=/bin/sleep 3
+ExecStart=/opt/home-tv/bin/home-tv-waydroid-grant

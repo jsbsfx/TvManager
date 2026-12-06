@@ -1,0 +1,26 @@
+#!/bin/sh
+# Home TV: выдать всем установленным Android-приложениям (Waydroid) все разрешения,
+# которые они запрашивают, — на ТВ нет смысла в диалогах «Разрешить?» (пультом их часто
+# не нажать). Запускается от root службой home-tv-waydroid-grant.path при каждом
+# изменении списка пакетов Android (установка/обновление приложения).
+#   home-tv-waydroid-grant [пакет...]   — без аргументов: все сторонние приложения
+set -u
+sh_() { waydroid shell -- "$@" 2>/dev/null; }
+sh_ getprop sys.boot_completed | grep -q 1 || exit 0   # Android не запущен — выдадим при следующем изменении
+
+PKGS="$*"
+[ -n "$PKGS" ] || PKGS=$(sh_ pm list packages -3 | sed -n 's/^package://p' | tr -d '\r')
+for pkg in $PKGS; do
+    case "$pkg" in *[!A-Za-z0-9._]*|"") continue ;; esac
+    perms=$(sh_ dumpsys package "$pkg" | sed -n '/requested permissions:/,/install permissions:/p' |
+        grep -oE '[A-Za-z0-9_.]+\.permission\.[A-Z0-9_]+' | sort -u)
+    n=0
+    for p in $perms; do
+        sh_ pm grant "$pkg" "$p" >/dev/null && n=$((n + 1))   # не-runtime разрешения pm отклоняет — это нормально
+    done
+    # особые доступы (не через pm grant)
+    for op in REQUEST_INSTALL_PACKAGES SYSTEM_ALERT_WINDOW MANAGE_EXTERNAL_STORAGE; do
+        echo "$perms" | grep -q "permission\.$op\$" && sh_ appops set "$pkg" "$op" allow
+    done
+    echo "$pkg: выдано разрешений $n"
+done

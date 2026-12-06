@@ -194,17 +194,26 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
     sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
     # образ LineageOS 20 без сервисов Google; waydroid сам сверяет SHA-256 с OTA ota.waydro.id
     [ -f /var/lib/waydroid/images/system.img ] || sudo waydroid init -s VANILLA
-    # плотность как у Android TV на 1080p (960×540 dp): ТВ-приложения рассчитаны на неё;
+    # плотность 280 (между 240 и 320 — подобрана на ТВ);
     # qemu.hw.mainkeys=1 — без экранной панели «Назад/Домой» (кнопки есть на пульте)
     WD_CFG=/var/lib/waydroid/waydroid.cfg WD_CHANGED=0
-    for prop in "ro.sf.lcd_density = 320" "qemu.hw.mainkeys = 1"; do
-      if ! sudo grep -q "^${prop%% *}" "$WD_CFG"; then
-        sudo sed -i "/^\[properties\]/a $prop" "$WD_CFG"; WD_CHANGED=1
+    for prop in "ro.sf.lcd_density = 280" "qemu.hw.mainkeys = 1"; do
+      if ! sudo grep -qx "$prop" "$WD_CFG"; then
+        sudo sed -i "/^${prop%% *} =/d; /^\[properties\]/a $prop" "$WD_CFG"; WD_CHANGED=1
       fi
     done
     [ "$WD_CHANGED" = 0 ] || sudo waydroid upgrade --offline
     # признак «телевизор» (leanback) в этом образе ломает SystemUI — не включаем
     sudo systemctl enable --now waydroid-container
+    # все разрешения Android-приложениям — после каждой установки/обновления
+    install_file "$REPO/deploy/systemd/system/home-tv-waydroid-grant.service" \
+      /etc/systemd/system/home-tv-waydroid-grant.service 0644
+    WD_TMP=$(mktemp)
+    sed "s|@TV_HOME@|$TV_HOME|" "$REPO/deploy/systemd/system/home-tv-waydroid-grant.path" > "$WD_TMP"
+    install_file "$WD_TMP" /etc/systemd/system/home-tv-waydroid-grant.path 0644
+    rm -f "$WD_TMP"
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now home-tv-waydroid-grant.path
     # APK ставятся в запущенный Android: waydroid app install <файл> (см. README, «Android-приложения»)
   fi
   # RetroArch: раскладка пульта (deploy/retroarch/home-tv.cfg подключается через --appendconfig)

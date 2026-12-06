@@ -148,13 +148,15 @@
   });
 
   // ---------- кнопки с повтором при удержании ----------
-  function bindPress(el, action, repeat) {
+  // onHold — действие при удержании дольше секунды (вместо повтора)
+  function bindPress(el, action, repeat, onHold) {
     let t1 = 0, t2 = 0;
     const stop = () => { clearTimeout(t1); clearInterval(t2); el.classList.remove("pressed"); };
     // Safari даёт тактильный щелчок только из события отпускания (активация пользователем)
     el.addEventListener("pointerdown", (ev) => {
       ev.preventDefault(); el.classList.add("pressed"); haptic(); action();
-      if (repeat) t1 = setTimeout(() => (t2 = setInterval(action, 110)), 420);
+      if (onHold) t1 = setTimeout(() => { haptic(); onHold(); }, 1000);
+      else if (repeat) t1 = setTimeout(() => (t2 = setInterval(action, 110)), 420);
     });
     ["pointerup", "pointercancel", "pointerleave"].forEach((e) => el.addEventListener(e, stop));
     el.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -162,7 +164,9 @@
   document.querySelectorAll("[data-key]").forEach((el) => {
     const key = el.dataset.key;
     const repeat = el.classList.contains("dir") || el.hasAttribute("data-repeat");
-    bindPress(el, () => send({ cmd: "key", key }), repeat);
+    // долгое «Назад» — закрыть приложение на экране
+    const hold = key === "back" ? () => { if (send({ cmd: "close" })) toast("Закрываю приложение", 1500); } : null;
+    bindPress(el, () => send({ cmd: "key", key }), repeat, hold);
   });
   document.querySelectorAll("[data-vol]").forEach((el) => {
     const delta = parseInt(el.dataset.vol, 10);
