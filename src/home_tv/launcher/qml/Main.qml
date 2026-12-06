@@ -127,12 +127,6 @@ Window {
                            text: "Не установлено" + (current.install_hint ? " · " + current.install_hint : "") }
                 }
                 Rectangle {
-                    visible: current.state === "background"
-                    radius: 10; color: theme.chip
-                    width: hint2.implicitWidth + 28; height: 44
-                    Text { id: hint2; anchors.centerIn: parent; color: theme.text; font.pixelSize: 22; text: "Открыто в фоне · OK — вернуться" }
-                }
-                Rectangle {
                     visible: current.state === "failed" && (current.error || "") !== ""
                     radius: 10; color: "#7f1d1d"
                     width: hint3.implicitWidth + 28; height: 44
