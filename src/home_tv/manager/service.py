@@ -57,7 +57,8 @@ class Manager:
         и без очереди его «лаунчер» мог выйти поверх уже открытого вторым нажатием приложения.
         Время нажатия берётся в момент прихода команды, а не после ожидания очереди."""
         now = time.monotonic()
-        window = float(self.config.get("remote.home_double_press_s", 0.8))
+        window = float(self.config.get("remote.home_double_press_s", 1.0))
+        log.info("Домой: %.2f с после прошлого нажатия", now - self._home_at if self._home_at else -1)
         if self._home_at and now - self._home_at <= window:
             self._home_at = 0.0
             async with self._home_lock:

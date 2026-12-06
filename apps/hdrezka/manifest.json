@@ -7,11 +7,13 @@
   "kind": "app",
   "launch": {
     "argv": [
-      "~/.local/share/home-tv/bin/hdrezka"
+      "/usr/bin/rdx"
     ]
   },
-  "adapter": "generic",
+  "adapter": "mpris",
   "capabilities": [
+    "pause",
+    "status",
     "focus"
   ],
   "input_profile": "remote",
@@ -22,15 +24,20 @@
   ],
   "tagline": "Фильмы и сериалы HDRezka",
   "window": {
-    "wm_class": "[Hh][Dd][Rr]ezka|RDX",
-    "fullscreen": true
+    "wm_class": "^rdx$|^RDX$",
+    "fullscreen": true,
+    "timeout_s": 30
   },
   "healthcheck": {
-    "binary": "~/.local/share/home-tv/bin/hdrezka"
+    "binary": "/usr/bin/rdx"
   },
   "settings_schema": {},
   "install": {
-    "hint": "выбор клиента после сравнения",
-    "status": "not_installed"
+    "hint": "RDX 1.5.2 (.deb с GitHub thecapibara/RDX, SHA-256 сверен)",
+    "status": "installed",
+    "source": "RDX — открытый клиент HDRezka (Tauri)"
+  },
+  "media": {
+    "match": "(?i)rdx"
   }
 }

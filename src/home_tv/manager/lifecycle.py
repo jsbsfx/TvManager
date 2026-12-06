@@ -276,8 +276,13 @@ class Lifecycle:
 
     def previous_app(self, current: str | None) -> str | None:
         """Приложение, бывшее на экране до `current` (и ещё открытое), иначе само `current`."""
-        alive = [x for x in self.recent if x in self.runtimes
-                 and self.runtimes[x].state in (State.BACKGROUND, State.FOREGROUND, State.RUNNING)]
+        open_states = (State.BACKGROUND, State.FOREGROUND, State.RUNNING)
+        alive = [x for x in self.recent if x in self.runtimes and self.runtimes[x].state in open_states]
+        # После перезапуска менеджера история пуста — добавляем подхваченные окна,
+        # самые недавно ушедшие в фон первыми
+        rest = sorted((rt for x, rt in self.runtimes.items() if x not in alive and rt.state in open_states),
+                      key=lambda rt: -(rt.background_since or 0))
+        alive += [rt.manifest.id for rt in rest]
         for x in alive:
             if x != current:
                 return x
