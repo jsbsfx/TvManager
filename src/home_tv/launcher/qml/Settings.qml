@@ -46,13 +46,13 @@ FocusScope {
         { key: "tile_labels", title: "Подписи на плитках", value: ui.tile_labels === false ? "Скрыты" : "Показаны" },
         { key: "columns", title: "Плиток в ряд", value: ui.columns === 4 ? "4 (крупнее)" : "5" },
         { key: "volume", title: "Громкость", value: aud.available ? (aud.muted ? "Без звука" : aud.volume + "%") : "нет выхода" },
-        { key: "stop_all", title: "Закрыть все приложения", danger: true, value: openCount() > 0 ? "открыто: " + openCount() : "нет открытых" },
-        { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
-        { key: "max_apps", title: "Открытых приложений", value: "не больше " + (ui.max_apps || 3) },
         { key: "reorder", title: "Порядок плиток", value: "OK — переместить выбранную" },
         { key: "webremote", title: "Веб-пульт с телефона", value: "OK — показать код и QR" },
         { key: "network", title: "Сеть", value: (net.addresses || []).map(function (a) { return a.iface + " " + a.ip }).join(", ") || "нет подключения" },
-        { key: "hostname", title: "Имя устройства", value: net.hostname || "" }
+        { key: "hostname", title: "Имя устройства", value: net.hostname || "" },
+        { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
+        { key: "max_apps", title: "Открытых приложений", value: "не больше " + (ui.max_apps || 3) },
+        { key: "stop_all", title: "Закрыть все приложения", danger: true, value: openCount() > 0 ? "открыто: " + openCount() : "нет открытых" }
     ]
 
     // rows пересчитывается при любом изменении настроек — ListView сбрасывает currentIndex на 0.
