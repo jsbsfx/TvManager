@@ -385,7 +385,7 @@ class Lifecycle:
             return None
         for rt in list(self.runtimes.values()):
             m = rt.manifest
-            if (rt.state != State.BACKGROUND or rt.muted_by_manager or m.adapter != "mpris"
+            if (rt.state != State.BACKGROUND or rt.muted_by_manager or m.adapter not in ("mpris", "kodi")
                     or "pause" not in m.capabilities):
                 continue
             try:

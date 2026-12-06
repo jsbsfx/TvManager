@@ -178,6 +178,12 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
   # Kodi: «Назад» пульта — на уровень вверх в меню, остановка при просмотре
   install_file "$REPO/deploy/kodi/home-tv.xml" \
     "$TV_HOME/.var/app/tv.kodi.Kodi/data/userdata/keymaps/home-tv.xml" 0644 "$TV_USER"
+  # Kodi: главное меню Estuary — «Видео» выше «Дополнений» (копия встроенной обложки)
+  ESTUARY=/var/lib/flatpak/app/tv.kodi.Kodi/current/active/files/share/kodi/addons/skin.estuary
+  if [ -d "$ESTUARY" ]; then
+    sudo -u "$TV_USER" python3 "$PREFIX/deploy/kodi/patch_estuary.py" "$ESTUARY" \
+      "$TV_HOME/.var/app/tv.kodi.Kodi/data/addons/skin.estuary"
+  fi
   # Plex HTPC: аппаратное декодирование (VA-API). Скрипт /app/bin/Plex жёстко задаёт
   # LIBVA_DRIVERS_PATH=/app/lib/dri, где драйвера нет. Делаем копию скрипта с путём к
   # iHD из расширения org.freedesktop.Platform.VAAPI.Intel; манифест запускает её через

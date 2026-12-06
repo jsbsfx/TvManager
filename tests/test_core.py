@@ -425,3 +425,39 @@ def test_wake_on_play(tmp_path):
         assert asyncio.run(lc.wake_on_play()) is None
     finally:
         lcmod.get_adapter = orig
+
+
+def test_kodi_adapter_explicit_pause(monkeypatch):
+    from home_tv.manager.adapters import get_adapter, kodi
+
+    state = {"speed": 1, "calls": []}
+
+    async def handle(reader, writer):
+        req = json.loads((await reader.read(65536)).decode())
+        state["calls"].append((req["method"], req["params"]))
+        if req["method"] == "Player.GetActivePlayers":
+            result = [{"playerid": 1, "type": "video"}]
+        elif req["method"] == "Player.GetProperties":
+            result = {"speed": state["speed"]}
+        elif req["method"] == "Player.PlayPause":
+            state["speed"] = 1 if req["params"]["play"] else 0
+            result = {"speed": state["speed"]}
+        # уведомление без id перед ответом — должно пропускаться
+        writer.write(b'{"jsonrpc":"2.0","method":"Player.OnPause","params":{}}')
+        writer.write(json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": result}).encode())
+        await writer.drain()
+        writer.close()
+
+    async def scenario():
+        server = await asyncio.start_server(handle, "127.0.0.1", 0)
+        monkeypatch.setattr(kodi, "PORT", server.sockets[0].getsockname()[1])
+        ad = get_adapter("kodi")
+        assert (await ad.status(None))["playback"] == "Playing"
+        assert await ad.pause(None) is True
+        assert (await ad.status(None))["playback"] == "Paused"
+        n = len(state["calls"])
+        assert await ad.pause(None) is True  # уже на паузе — PlayPause не вызывается (не toggle)
+        assert all(m != "Player.PlayPause" for m, _ in state["calls"][n:])
+        server.close()
+    asyncio.run(scenario())
+    assert ("Player.PlayPause", {"playerid": 1, "play": False}) in state["calls"]
