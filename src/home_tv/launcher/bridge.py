@@ -28,6 +28,7 @@ class Bridge(QObject):
         self._status: dict = {}
         self._weather: dict = {}
         self._connected = False
+        self._first_status = True  # после (пере)запуска лаунчера вернуть фокус открытому приложению
         self._buf = b""
         self._pending: dict[str, str] = {}
         self._sock = QLocalSocket(self)
@@ -124,6 +125,11 @@ class Bridge(QObject):
         elif method == "status":
             self._status = result or {}
             self.statusChanged.emit()
+            fg = self._status.get("foreground")
+            if self._first_status and fg:
+                # новое окно лаунчера встало поверх приложения — отдаём экран обратно
+                self._send("app.launch", {"id": fg})
+            self._first_status = False
         elif method == "weather.get":
             self._weather = result or {}
             self.weatherChanged.emit()

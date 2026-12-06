@@ -5,7 +5,7 @@
 
 **Статус:** работают Plex HTPC, YouTube (VacuumTube), Lampa (Chromium-киоск + TorrServer),
 Steam Link, RetroArch, Kodi и приёмник AirPlay (UxPlay). Ещё не сделаны: HDRezka, Кинопоиск/
-RUTUBE/VK (Waydroid), веб-пульт, заставки. Подробности и что не проверено — `docs/decisions.md`.
+RUTUBE/VK (Waydroid), веб-пульт, заставки, привязка Bluetooth-геймпадов из настроек лаунчера. Подробности и что не проверено — `docs/decisions.md`.
 
 ## Установка / обновление
 ```bash
