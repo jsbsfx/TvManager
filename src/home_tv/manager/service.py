@@ -66,6 +66,8 @@ class Manager:
                 "previous": pend["previous"] if pend else None}
 
     async def _restart_launcher(self) -> None:
+        # частая смена разрешения не должна упираться в StartLimitBurst юнита
+        await run(["systemctl", "--user", "reset-failed", "home-tv-launcher.service"], timeout=10)
         await run(["systemctl", "--user", "restart", "home-tv-launcher.service"], timeout=20)
 
     async def display_set(self, res) -> dict:
