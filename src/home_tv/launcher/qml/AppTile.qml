@@ -12,6 +12,7 @@ Item {
     property real tiltX: 0      // -1..1, направление последнего перемещения
     property bool dark: true
     property real k: 1.0      // масштаб плитки (сетка 4 в ряд)
+    property bool launching: false  // нажали — приложение запускается (индикатор до выхода на экран)
     property bool showLabel: true   // подпись на плитке (настройка «Подписи на плитках»)
     // поле под значок: квадратные значки занимают высоту, широкие (надпись Plex) — ширину
     readonly property real glyphH: Math.round((showLabel ? 96 : 116) * k)
@@ -63,6 +64,42 @@ Item {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Math.round(16 * root.k)
             anchors.horizontalCenterOffset: glyph.anchors.horizontalCenterOffset * 0.5
+        }
+        // Запуск: затемнение, крутящееся кольцо поверх значка, значок «дышит»
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            color: Qt.rgba(0, 0, 0, 0.35)
+            visible: root.launching
+        }
+        Item {
+            id: spinner
+            visible: root.launching
+            width: Math.round(84 * root.k); height: width
+            anchors.centerIn: glyph
+            Canvas {
+                anchors.fill: parent
+                onPaint: {
+                    var ctx = getContext("2d"); ctx.reset()
+                    var r = width / 2 - 4
+                    ctx.lineWidth = 6; ctx.lineCap = "round"
+                    ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.25)
+                    ctx.beginPath(); ctx.arc(width / 2, height / 2, r, 0, 2 * Math.PI); ctx.stroke()
+                    ctx.strokeStyle = "white"
+                    ctx.beginPath(); ctx.arc(width / 2, height / 2, r, -Math.PI / 2, Math.PI / 3); ctx.stroke()
+                }
+            }
+            RotationAnimator on rotation {
+                running: root.launching
+                from: 0; to: 360; duration: 900; loops: Animation.Infinite
+            }
+        }
+        SequentialAnimation {
+            running: root.launching
+            loops: Animation.Infinite
+            onStopped: glyph.opacity = 1
+            NumberAnimation { target: glyph; property: "opacity"; to: 0.45; duration: 600; easing.type: Easing.InOutSine }
+            NumberAnimation { target: glyph; property: "opacity"; to: 1.0; duration: 600; easing.type: Easing.InOutSine }
         }
         // Блик при фокусе (статический, без постоянной анимации)
         Rectangle {

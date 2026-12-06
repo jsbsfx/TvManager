@@ -25,6 +25,21 @@ Window {
     }
 
     readonly property var apps: tv.apps
+    // ---------- отклик на запуск: индикатор на плитке, пока приложение не вышло на экран ----------
+    property string launchingId: ""
+    Timer { id: launchTimer; interval: 90000; onTriggered: win.launchingId = "" }
+    Connections {
+        target: tv
+        function onAppsChanged() {
+            if (win.launchingId === "") return
+            for (var i = 0; i < tv.apps.length; i++) {
+                var a = tv.apps[i]
+                if (a.id === win.launchingId && ["foreground", "failed", "background"].indexOf(a.state) >= 0) {
+                    win.launchingId = ""; launchTimer.stop()
+                }
+            }
+        }
+    }
     readonly property var current: apps.length > 0 && grid.currentIndex >= 0 && grid.currentIndex < apps.length ? apps[grid.currentIndex] : ({})
     property string zone: "grid"       // grid | top | settings | power
     property int topIndex: 0           // 0 — настройки, 1 — питание
@@ -114,6 +129,18 @@ Window {
                 text: current.name || "Home TV"
                 color: theme.text
                 font.pixelSize: 84; font.weight: Font.Bold
+            }
+            Text {
+                id: launchingText
+                visible: win.launchingId !== "" && win.launchingId === current.id
+                text: "Запускается…"
+                color: theme.sub
+                font.pixelSize: 30
+                SequentialAnimation on opacity {
+                    running: launchingText.visible; loops: Animation.Infinite
+                    NumberAnimation { to: 0.35; duration: 700; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1.0; duration: 700; easing.type: Easing.InOutSine }
+                }
             }
             Row {
                 spacing: 14
@@ -229,6 +256,7 @@ Window {
                 app: modelData
                 k: win.tileK
                 showLabel: tv.ui.tile_labels !== false
+                launching: win.launchingId === modelData.id || modelData.state === "starting"
                 x: 22; y: 30
                 focused: zone === "grid" && index === grid.currentIndex
                 moving: movingId === modelData.id
@@ -277,6 +305,9 @@ Window {
             var app = apps[currentIndex]
             if (!app) return
             if (app.installed === false) { toast.show(app.name + ": приложение не установлено"); return }
+            if (["foreground", "background", "running"].indexOf(app.state) < 0) {
+                win.launchingId = app.id; launchTimer.restart()
+            }
             tv.launch(app.id)
         }
         Component.onCompleted: forceActiveFocus()
