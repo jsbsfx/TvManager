@@ -53,7 +53,15 @@ Window {
     readonly property real tileK: cols === 4 ? 1.33 : 1.0
     readonly property int gridTop: cols === 4 ? 430 : 500
     readonly property int currentRow: Math.floor(Math.max(0, grid.currentIndex) / grid.columns)
-    readonly property real pageShift: Math.max(0, currentRow - 1) * grid.cellHeight
+    // низ выбранного ряда на экране (плитка в фокусе увеличена на 12 %, плюс подпись под плиткой)
+    readonly property bool labelsBelow: tv.ui.tile_labels === "below"
+    readonly property real rowBottom: gridTop + currentRow * grid.cellHeight + 30
+                                      + 180 * tileK * 1.06 + (labelsBelow ? 50 * tileK : 0)
+    // Ряд ниже второго — сдвиг по рядам; если выбранный ряд всё равно упирается в низ экрана — ещё выше
+    readonly property real pageShift: {
+        var base = Math.max(0, currentRow - 1) * grid.cellHeight
+        return currentRow > 0 ? Math.max(base, rowBottom - (height - 36)) : base
+    }
 
     function focusZone(z) {
         zone = z
@@ -254,7 +262,7 @@ Window {
         width: parent.width - 192 + 44
         height: Math.ceil(count / columns) * cellHeight + 60
         cellWidth: win.cols === 4 ? Math.floor(width / 4) : 344
-        cellHeight: Math.round(82 + (180 + (tv.ui.tile_labels === "below" ? 40 : 0)) * win.tileK)
+        cellHeight: Math.round(82 + (180 + (win.labelsBelow ? 40 : 0)) * win.tileK)
         model: apps
         clip: false
         interactive: false
