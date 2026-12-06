@@ -52,6 +52,16 @@ def output_and_modes() -> tuple[str | None, set[str]]:
     return best, modes
 
 
+def current() -> str | None:
+    """Режим, включённый сейчас (из MODES), иначе None."""
+    code, out = _xrandr()
+    m = re.search(r"^\s+(\d+)x(\d+)\s+[\d.]+\*", out, re.M) if code == 0 else None
+    if not m:
+        return None
+    wh = (int(m.group(1)), int(m.group(2)))
+    return next((r for r, v in MODES.items() if v == wh), None)
+
+
 def available() -> list[str]:
     _out, modes = output_and_modes()
     return [r for r, (w, h) in MODES.items() if f"{w}x{h}" in modes]

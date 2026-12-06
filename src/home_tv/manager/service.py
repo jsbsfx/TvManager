@@ -85,6 +85,11 @@ class Manager:
             raise protocol.ProtocolError("bad_params", "resolution: 720p, 1080p, 1440p или 2160p")
         if self._display_available is None:
             self._display_available = await asyncio.to_thread(display.available)
+            # перезапуск менеджера во время подтверждения: сохранённое значение — по факту на экране
+            cur = await asyncio.to_thread(display.current)
+            if cur and cur != display.normalize(self.config.get("ui.resolution")):
+                log.info("разрешение в настройках приведено к текущему: %s", cur)
+                self.config.set_ui("resolution", cur)
         if res not in self._display_available:
             raise protocol.ProtocolError("bad_params", "этот режим экран не поддерживает")
         prev = display.normalize(self.config.get("ui.resolution"))

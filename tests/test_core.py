@@ -665,4 +665,5 @@ HDMI-1 disconnected
     monkeypatch.setattr(display, "_xrandr", lambda *a, **k: (0, out))
     assert display.output_and_modes() == ("DP-1", {"1920x1080", "3840x2160", "2560x1440", "1280x720"})
     assert display.available() == ["720p", "1080p", "1440p", "2160p"]
+    assert display.current() == "1080p"
     assert display.scale("2160p") == 2.0 and display.normalize("8k") == "1080p"
