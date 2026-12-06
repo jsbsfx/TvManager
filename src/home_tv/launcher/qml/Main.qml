@@ -201,15 +201,20 @@ Window {
                         onTriggered: clock.text = Qt.formatTime(new Date(), "HH:mm") }
             }
             Repeater {
-                model: [ { glyph: "⚙", label: "Настройки" }, { glyph: "⏻", label: "Питание" } ]
+                model: [ { kind: "gear", label: "Настройки" }, { kind: "power", label: "Питание" } ]
                 Rectangle {
+                    id: topBtn
                     readonly property bool hl: zone === "top" && topIndex === index
                     width: 64; height: 64; radius: 32
                     color: hl ? theme.accent : theme.chip
                     scale: hl ? 1.12 : 1.0
                     Behavior on scale { NumberAnimation { duration: theme.dur } }
-                    Text { anchors.centerIn: parent; text: modelData.glyph; font.pixelSize: 32
-                           color: parent.hl ? "#111" : theme.text }
+                    GlyphIcon {
+                        anchors.centerIn: parent
+                        kind: modelData.kind
+                        size: 32
+                        color: topBtn.hl ? "#111" : theme.text
+                    }
                 }
             }
         }
