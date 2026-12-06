@@ -39,5 +39,8 @@
     "hint": "flatpak rocks.shy.VacuumTube",
     "status": "installed",
     "source": "Flathub rocks.shy.VacuumTube 2.1.1"
+  },
+  "media": {
+    "match": "^VacuumTube$|rocks\\.shy\\.VacuumTube|^vacuumtube$"
   }
 }

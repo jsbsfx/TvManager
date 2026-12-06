@@ -294,41 +294,66 @@ Window {
         onClosed: focusZone(zone === "power" ? "top" : zone)
     }
 
-    // ---------- уведомление ----------
-    Rectangle {
+    // ---------- OSD поверх любых приложений ----------
+    // Отдельное override-redirect окно (Qt.ToolTip): видно поверх полноэкранного видео,
+    // не забирает фокус у приложения. Без композитора прозрачности нет — панель непрозрачная.
+    QtObject {
         id: toast
-        property string message: ""
-        function show(msg) { message = msg; opacity = 1; toastTimer.restart() }
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: parent.height - 140
-        width: toastText.implicitWidth + 60; height: 72; radius: 36
-        color: theme.panel
-        opacity: 0
-        Behavior on opacity { NumberAnimation { duration: theme.dur } }
-        Text { id: toastText; anchors.centerIn: parent; text: toast.message; color: theme.text; font.pixelSize: 26 }
-        Timer { id: toastTimer; interval: 4000; onTriggered: toast.opacity = 0 }
+        function show(msg) { osd.mode = "toast"; osd.message = msg; osd.flash(4000) }
     }
-
-    // Индикатор громкости
-    Rectangle {
-        id: volumeOsd
+    Window {
+        id: osd
+        property string mode: "volume"     // volume | toast
+        property string message: ""
         readonly property var a: tv.status.audio || {}
-        property bool shown: false
-        anchors { right: parent.right; rightMargin: 96; verticalCenter: parent.verticalCenter }
-        width: 72; height: 360; radius: 36
-        color: theme.panel
-        opacity: shown ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: theme.dur } }
-        Rectangle {
-            anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 18 }
-            width: 20; radius: 10
-            height: (parent.height - 36) * Math.min(1, (volumeOsd.a.volume || 0) / 100)
-            color: volumeOsd.a.muted ? "#71717a" : theme.text
+        function flash(ms) { hideTimer.interval = ms; visible = true; raise(); hideTimer.restart() }
+        flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
+        // громкость — вертикальная шкала справа, уведомления — внизу по центру
+        width: mode === "volume" ? 110 : Math.min(1600, toastText.implicitWidth + 80)
+        height: mode === "volume" ? 460 : 96
+        x: mode === "volume" ? Screen.width - width - 64 : (Screen.width - width) / 2
+        y: mode === "volume" ? (Screen.height - height) / 2 : Screen.height - height - 72
+        color: theme.dark ? "#1c1c22" : "#f4f4f7"
+        visible: false
+        Timer { id: hideTimer; interval: 2000; onTriggered: osd.visible = false }
+
+        Column {
+            visible: osd.mode === "volume"
+            anchors.centerIn: parent
+            spacing: 18
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: osd.a.muted ? "\u2014" : (osd.a.volume || 0)
+                color: theme.text; font.pixelSize: 30; font.weight: Font.Medium
+            }
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 16; height: 300; radius: 8
+                color: theme.chip
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    width: parent.width; radius: 8
+                    height: parent.height * Math.min(1, (osd.a.volume || 0) / 100)
+                    color: osd.a.muted ? "#71717a" : theme.text
+                    Behavior on height { NumberAnimation { duration: 80 } }
+                }
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: osd.a.muted ? "\u{1F507}" : ((osd.a.volume || 0) > 50 ? "\u{1F50A}" : "\u{1F509}")
+                font.pixelSize: 34
+            }
         }
-        Timer { id: volTimer; interval: 2000; onTriggered: volumeOsd.shown = false }
+        Text {
+            id: toastText
+            visible: osd.mode === "toast"
+            anchors.centerIn: parent
+            text: osd.message
+            color: theme.text; font.pixelSize: 28
+        }
         Connections {
             target: tv
-            function onAudioEvent() { if (volumeOsd.a.available) { volumeOsd.shown = true; volTimer.restart() } }
+            function onAudioEvent() { if (osd.a.available) { osd.mode = "volume"; osd.flash(2000) } }
         }
     }
 }

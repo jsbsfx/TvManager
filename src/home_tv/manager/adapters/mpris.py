@@ -38,6 +38,12 @@ async def owner_pid(name: str) -> int | None:
     return int(m.group(1)) if code == 0 and m else None
 
 
+async def prop(name: str, iface: str, key: str) -> str:
+    code, out = await _gdbus(name, MPRIS_PATH, "org.freedesktop.DBus.Properties.Get", iface, key)
+    m = re.search(r"'([^']*)'", out)
+    return m.group(1) if code == 0 and m else ""
+
+
 async def playback_status(name: str) -> str | None:
     code, out = await _gdbus(name, MPRIS_PATH, "org.freedesktop.DBus.Properties.Get",
                              "org.mpris.MediaPlayer2.Player", "PlaybackStatus")
@@ -49,12 +55,24 @@ class MprisAdapter(BaseAdapter):
     name = "mpris"
 
     async def _find(self, rt: "AppRuntime") -> list[str]:
+        """Плееры приложения: по PID владельца (нативные) или по media.match.
+
+        Во Flatpak/snap PID на шине — из PID-namespace песочницы и не совпадает с
+        хостовым, поэтому для них сопоставление идёт по Identity/DesktopEntry/имени шины.
+        """
         pids = rt.all_pids()
+        rx = re.compile(rt.manifest.media_match, re.I) if rt.manifest.media_match else None
         found = []
         for name in await players():
             pid = await owner_pid(name)
             if pid is not None and pid in pids:
                 found.append(name)
+                continue
+            if rx is not None:
+                ident = await prop(name, "org.mpris.MediaPlayer2", "Identity")
+                desk = await prop(name, "org.mpris.MediaPlayer2", "DesktopEntry")
+                if rx.search(name) or (ident and rx.search(ident)) or (desk and rx.search(desk)):
+                    found.append(name)
         return found
 
     async def pause(self, rt: "AppRuntime") -> bool:

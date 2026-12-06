@@ -140,7 +140,7 @@ def manager_env(tmp_path, monkeypatch):
     async def no_windows():
         return []
 
-    async def no_mute(pids, muted):
+    async def no_mute(*_args):
         return 0
     monkeypatch.setattr(windows, "list_windows", no_windows)
     monkeypatch.setattr(audio, "mute_streams", no_mute)
@@ -222,3 +222,34 @@ def test_manager_ipc_lifecycle(manager_env):
         task.cancel()
 
     asyncio.run(scenario())
+
+
+# ---------- media.match (Flatpak/snap: PID песочницы не совпадает с хостовым) ----------
+def test_media_match_validation(tmp_path):
+    m = parse_manifest(good(media={"match": "^VacuumTube$"}), tmp_path / "demo")
+    assert m.media_match == "^VacuumTube$"
+    with pytest.raises(ManifestError, match="media.match"):
+        parse_manifest(good(media={"match": "(["}), tmp_path / "demo")
+    with pytest.raises(ManifestError, match="media.match"):
+        parse_manifest(good(media={"match": "x" * 201}), tmp_path / "demo")
+
+
+def test_stream_nodes_match_by_app_id(monkeypatch):
+    from home_tv.manager import audio
+    dump = [
+        {"id": 41, "type": "PipeWire:Interface:Node", "info": {"props": {
+            "media.class": "Stream/Output/Audio", "application.process.id": 2,
+            "pipewire.access.portal.app_id": "rocks.shy.VacuumTube"}}},
+        {"id": 42, "type": "PipeWire:Interface:Node", "info": {"props": {
+            "media.class": "Stream/Output/Audio", "application.process.id": 777,
+            "application.name": "Other"}}},
+        {"id": 43, "type": "PipeWire:Interface:Node", "info": {"props": {
+            "media.class": "Audio/Sink", "application.name": "VacuumTube"}}},
+    ]
+
+    async def fake_run(argv, timeout=10):
+        return 0, json.dumps(dump)
+    monkeypatch.setattr(audio, "run", fake_run)
+    assert asyncio.run(audio.stream_nodes_for_pids(set(), r"rocks\.shy\.VacuumTube")) == [41]
+    assert asyncio.run(audio.stream_nodes_for_pids({777})) == [42]
+    assert asyncio.run(audio.stream_nodes_for_pids(set())) == []

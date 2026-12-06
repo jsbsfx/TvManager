@@ -45,6 +45,7 @@ class Manifest:
     settings_schema: dict[str, Any]
     install: dict[str, Any]
     directory: Path
+    media_match: str = ""  # regex: MPRIS Identity/DesktopEntry/имя шины и PipeWire app_id/application.name
     unknown_capabilities: list[str] = field(default_factory=list)
 
     def public(self) -> dict[str, Any]:
@@ -144,13 +145,24 @@ def parse_manifest(data: Any, directory: Path) -> Manifest:
     for key, value in (("healthcheck", healthcheck), ("settings_schema", settings_schema), ("install", install)):
         if not isinstance(value, dict):
             raise ManifestError(f"{key}: объект")
+    media = data.get("media", {})
+    if not isinstance(media, dict):
+        raise ManifestError("media: объект")
+    media_match = media.get("match", "")
+    if not isinstance(media_match, str) or len(media_match) > 200:
+        raise ManifestError("media.match: строка до 200 символов")
+    if media_match:
+        try:
+            re.compile(media_match)
+        except re.error:
+            raise ManifestError("media.match: некорректное регулярное выражение") from None
     version = str(data.get("version", "0"))
     tagline = str(data.get("tagline", ""))[:120]
     return Manifest(
         id=app_id, name=name, version=version, category=category, kind=kind, launch=list(argv),
         adapter=adapter, capabilities=known, input_profile=input_profile, icon=icon, colors=colors,
         tagline=tagline, window=window, healthcheck=healthcheck, settings_schema=settings_schema,
-        install=install, directory=directory, unknown_capabilities=unknown,
+        install=install, directory=directory, unknown_capabilities=unknown, media_match=media_match,
     )
 
 

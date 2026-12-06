@@ -36,8 +36,9 @@ async def toggle_mute() -> dict:
     return await get_volume()
 
 
-async def stream_nodes_for_pids(pids: set[int]) -> list[int]:
-    """ID узлов-потоков воспроизведения, принадлежащих процессам pids."""
+async def stream_nodes_for_pids(pids: set[int], match: str = "") -> list[int]:
+    """ID узлов-потоков воспроизведения приложения: по PID либо по regex match
+    (pipewire.access.portal.app_id / application.name / binary — для Flatpak/snap)."""
     code, out = await run(["pw-dump"], timeout=5)
     if code != 0:
         return []
@@ -45,6 +46,7 @@ async def stream_nodes_for_pids(pids: set[int]) -> list[int]:
         objs = json.loads(out)
     except json.JSONDecodeError:
         return []
+    rx = re.compile(match, re.I) if match else None
     nodes = []
     for obj in objs:
         if obj.get("type") != "PipeWire:Interface:Node":
@@ -55,19 +57,21 @@ async def stream_nodes_for_pids(pids: set[int]) -> list[int]:
         try:
             pid = int(props.get("application.process.id", -1))
         except (TypeError, ValueError):
-            continue
-        if pid in pids:
+            pid = -1
+        names = [str(props.get(k, "")) for k in ("pipewire.access.portal.app_id", "application.name",
+                                                    "application.process.binary", "snap.name")]
+        if pid in pids or (rx is not None and any(n and rx.search(n) for n in names)):
             nodes.append(int(obj["id"]))
     return nodes
 
 
-async def mute_streams(pids: set[int], muted: bool) -> int:
+async def mute_streams(pids: set[int], muted: bool, match: str = "") -> int:
     """Глушит/включает аудиопотоки приложения. Возвращает число затронутых потоков.
 
     Это запасной механизм для клиентов без подтверждённой паузы: исключает
     одновременный звук двух приложений, но не останавливает видео.
     """
-    nodes = await stream_nodes_for_pids(pids)
+    nodes = await stream_nodes_for_pids(pids, match)
     for node in nodes:
         await run(["wpctl", "set-mute", str(node), "1" if muted else "0"])
     return len(nodes)

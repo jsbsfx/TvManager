@@ -199,7 +199,7 @@ class Lifecycle:
                 await windows.fullscreen(rt.window_id)
             await windows.activate(rt.window_id)
         if rt.muted_by_manager:
-            await audio.mute_streams(rt.all_pids(), False)
+            await audio.mute_streams(rt.all_pids(), False, rt.manifest.media_match)
             rt.muted_by_manager = False
         self.foreground = rt.manifest.id
         rt.crashes = 0
@@ -222,7 +222,7 @@ class Lifecycle:
             except Exception:  # адаптер не должен ронять менеджер
                 log.exception("адаптер %s: ошибка pause", rt.manifest.adapter)
         if not paused:
-            n = await audio.mute_streams(rt.all_pids(), True)
+            n = await audio.mute_streams(rt.all_pids(), True, rt.manifest.media_match)
             rt.muted_by_manager = n > 0
         await self._set(rt, State.BACKGROUND)
         return {"paused": paused, "muted": rt.muted_by_manager}
