@@ -1,6 +1,7 @@
 #!/bin/sh
 # Ставит APK из каталога в Android (Waydroid) и делает TV Launcher домашним экраном.
 # Запуск от администратора: scripts/install-android-apps.sh <каталог с *.apk>
+# Заодно ставит Android часовой пояс системы.
 # APK скачиваются вручную из официальных источников (F-Droid — TV Launcher,
 # RuStore TV, RUTUBE TV, Кинопоиск) — скрипт ничего не скачивает.
 # Android поднимается службой home-tv-android (пользователь tv); разрешения
@@ -26,4 +27,10 @@ done
 sleep 3
 if sudo waydroid shell -- pm list packages com.tvlauncher | grep -qx "package:com.tvlauncher"; then
   sudo waydroid shell -- cmd package set-home-activity com.tvlauncher/.MainActivity
+fi
+# часовой пояс Android = часовой пояс системы (иначе в Android GMT); хранится в данных Android
+HOST_TZ=$(timedatectl show -p Timezone --value 2>/dev/null)
+if [ -n "$HOST_TZ" ]; then
+  sudo waydroid shell -- cmd time_zone_detector set_auto_detection_enabled false
+  sudo waydroid shell -- cmd time_zone_detector suggest_manual_time_zone --zone_id "$HOST_TZ" >/dev/null
 fi

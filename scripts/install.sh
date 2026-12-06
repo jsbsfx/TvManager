@@ -229,7 +229,8 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
     sudo systemctl daemon-reload
     sudo systemctl enable --now home-tv-waydroid-grant.path home-tv-waydroid-stop.path
     # Android общий для всех Android-плиток: служба home-tv-android (одно окно cage).
-    # APK (TV Launcher, RuStore TV, RUTUBE, Кинопоиск) — каталог HOME_TV_APK_DIR
+    # APK (TV Launcher, RuStore TV, RUTUBE, Кинопоиск) — каталог HOME_TV_APK_DIR;
+    # тот же скрипт ставит Android часовой пояс системы
     if [ -n "${HOME_TV_APK_DIR:-}" ]; then
       HOME_TV_USER="$TV_USER" "$REPO/scripts/install-android-apps.sh" "$HOME_TV_APK_DIR"
     fi
