@@ -67,10 +67,6 @@ h1 { font-size: 28px; margin: 24px 0 8px; } h2 { font-size: 20px; margin: 28px 0
 .app.fg span { color: var(--text); font-weight: 600; }
 .app span { max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.sheet { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; z-index: 10; }
-.sheet-body { background: var(--bg); width: 100%; max-height: 92vh; overflow: auto; border-radius: 22px 22px 0 0;
-  padding: 8px 20px calc(24px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; }
-.sheet-head { display: flex; justify-content: space-between; align-items: center; }
 .devices { list-style: none; padding: 0; margin: 0; }
 .devices li { display: flex; justify-content: space-between; align-items: center; background: var(--card); border-radius: 12px; padding: 10px 14px; margin: 6px 0; }
 .devices small { color: var(--sub); display: block; }
@@ -99,3 +95,17 @@ svg .f { fill: currentColor; stroke: currentColor; stroke-width: 1.2; }
 .vol .pill { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .vol .mute span { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 2ch; }
 .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* шапка и боковое меню */
+.top-spacer { width: 40px; }
+.title { flex: 1; justify-content: center; }
+.icon-btn { display: grid; place-items: center; }
+.drawer { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.45); }
+.drawer-body { position: absolute; top: 0; bottom: 0; left: 0; width: min(78vw, 300px); background: var(--bg);
+  padding: calc(16px + env(safe-area-inset-top)) 14px 16px calc(14px + env(safe-area-inset-left));
+  box-shadow: 8px 0 30px rgba(0,0,0,.35); animation: slidein .18s ease-out; }
+@keyframes slidein { from { transform: translateX(-100%); } to { transform: none; } }
+.drawer-title { font-size: 22px; font-weight: 700; padding: 8px 12px 18px; }
+.nav { display: flex; align-items: center; gap: 14px; width: 100%; background: transparent; padding: 14px 12px; border-radius: 14px; font-size: 18px; text-align: left; }
+.nav.active { background: var(--card); font-weight: 600; }
+.nav .i { width: 24px; height: 24px; }

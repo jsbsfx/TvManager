@@ -18,16 +18,21 @@
   }
 
   // ---------- экраны ----------
+  const VIEWS = { pair: "pair", remote: "remote", apps: "appsView", settings: "settingsView" };
   function show(which) {
-    $("pair").hidden = which !== "pair";
-    $("remote").hidden = which !== "remote";
-    $("btnMore").hidden = which !== "remote";
+    for (const [k, id] of Object.entries(VIEWS)) $(id).hidden = k !== which;
+    $("btnMenu").hidden = which === "pair";
+    document.querySelectorAll(".nav").forEach((b) => b.classList.toggle("active", b.dataset.view === which));
+    $("drawer").hidden = true;
+    if (which === "settings") loadDevices();
+    if (which !== "pair") sessionStorage.setItem("view", which);
+    window.scrollTo(0, 0);
   }
   async function init() {
     try {
       const s = await api("/api/session");
       paired = s.paired;
-      if (paired) { show("remote"); connect(); } else { show("pair"); }
+      if (paired) { show(sessionStorage.getItem("view") || "remote"); connect(); } else { show("pair"); }
     } catch (e) {
       show("pair"); $("pairMsg").textContent = "Телевизор недоступен";
     }
@@ -105,7 +110,7 @@
       const sw = document.createElement("input");
       sw.type = "checkbox"; sw.setAttribute("switch", ""); sw.className = "hsw"; sw.tabIndex = -1; sw.disabled = !hapticOn;
       b.append(ic, name, sw); b.classList.add("tap");
-      b.addEventListener("click", (e) => { if (e.target.tagName === "INPUT") return; haptic(); if (send({ cmd: "launch", id: app.id })) toast("Открываю «" + app.name + "»", 1500); });
+      b.addEventListener("click", (e) => { if (e.target.tagName === "INPUT") return; haptic(); if (send({ cmd: "launch", id: app.id })) { toast("Открываю «" + app.name + "»", 1500); show("remote"); } });
       box.append(b);
     }
   }
@@ -203,16 +208,26 @@
       }
     } catch (e) { toast(e.message); }
   }
-  $("btnMore").addEventListener("click", () => { $("sheet").hidden = false; loadDevices(); });
-  $("btnClose").addEventListener("click", () => ($("sheet").hidden = true));
-  $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) $("sheet").hidden = true; });
+  // ---------- боковое меню ----------
+  $("btnMenu").addEventListener("click", () => ($("drawer").hidden = false));
+  $("drawer").addEventListener("click", (e) => { if (e.target === $("drawer")) $("drawer").hidden = true; });
+  document.querySelectorAll(".nav").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
+  // свайп от левого края открывает меню
+  (() => {
+    let x0 = -1, y0 = 0;
+    document.addEventListener("touchstart", (e) => { const t = e.touches[0]; x0 = t.clientX < 24 ? t.clientX : -1; y0 = t.clientY; }, { passive: true });
+    document.addEventListener("touchmove", (e) => {
+      if (x0 < 0 || !paired) return; const t = e.touches[0];
+      if (t.clientX - x0 > 60 && Math.abs(t.clientY - y0) < 40) { $("drawer").hidden = false; x0 = -1; }
+    }, { passive: true });
+  })();
   $("btnSleep").addEventListener("click", () => {
-    if (confirm("Перевести телевизор в сон?")) { send({ cmd: "sleep", confirm: true }); $("sheet").hidden = true; }
+    if (confirm("Перевести телевизор в сон?")) { send({ cmd: "sleep", confirm: true }); show("remote"); }
   });
   $("btnLogout").addEventListener("click", async () => {
     if (!confirm("Отключить это устройство? Для повторного подключения понадобится код с экрана.")) return;
     try { await api("/api/logout", {}); } catch (e) { /* всё равно выходим */ }
-    paired = false; if (ws) ws.close(); $("sheet").hidden = true; show("pair");
+    paired = false; if (ws) ws.close(); show("pair");
   });
 
   init();

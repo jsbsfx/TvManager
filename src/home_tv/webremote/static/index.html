@@ -18,9 +18,20 @@
 </head>
 <body>
 <header class="top">
-  <div class="title"><span id="dot" class="dot"></span><span id="now">Home TV</span></div>
-  <button id="btnMore" class="icon-btn" aria-label="Ещё">⋯</button>
+  <button id="btnMenu" class="icon-btn" aria-label="Меню разделов" aria-controls="drawer"><svg class="i"><use href="#i-menu"/></svg></button>
+  <div class="title"><span id="now">Home TV</span><span id="dot" class="dot"></span></div>
+  <span class="top-spacer"></span>
 </header>
+
+<!-- Боковое меню разделов -->
+<div id="drawer" class="drawer" hidden>
+  <nav class="drawer-body" aria-label="Разделы">
+    <div class="drawer-title">Home TV</div>
+    <button class="nav" data-view="remote"><svg class="i"><use href="#i-remote"/></svg>Пульт</button>
+    <button class="nav" data-view="apps"><svg class="i"><use href="#i-apps"/></svg>Приложения</button>
+    <button class="nav" data-view="settings"><svg class="i"><use href="#i-gear"/></svg>Настройки</button>
+  </nav>
+</div>
 
 <!-- Сопряжение -->
 <main id="pair" class="screen" hidden>
@@ -72,8 +83,11 @@
     <button type="button" class="pill small" data-key="backspace" data-repeat aria-label="Стереть"><svg class="i"><use href="#i-bksp"/></svg></button>
     <button class="pill small" type="submit" aria-label="Отправить"><svg class="i"><use href="#i-enter"/></svg></button>
   </form>
+</main>
 
-  <h2>Приложения</h2>
+<!-- Приложения -->
+<main id="appsView" class="screen" hidden>
+  <h1>Приложения</h1>
   <div id="apps" class="apps"></div>
 </main>
 
@@ -90,6 +104,9 @@
     <symbol id="i-rew" viewBox="0 0 24 24"><path class="f" d="M11.5 6.5v11L3.5 12zM20.5 6.5v11l-8-5.5z"/></symbol>
     <symbol id="i-fwd" viewBox="0 0 24 24"><path class="f" d="M12.5 6.5v11l8-5.5zM3.5 6.5v11l8-5.5z"/></symbol>
     <symbol id="i-playpause" viewBox="0 0 24 24"><path class="f" d="M3 6v12l8.5-6z"/><path d="M15 6.5v11M20 6.5v11"/></symbol>
+    <symbol id="i-remote" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="5"/><circle cx="12" cy="8" r="2.2"/><path d="M12 13.5v.01M12 17v.01"/></symbol>
+    <symbol id="i-apps" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/><circle cx="12" cy="12" r="6.2"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></symbol>
     <symbol id="i-vol" viewBox="0 0 24 24"><path class="f" d="M3.5 9.5h3.5l5-4v13l-5-4H3.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
@@ -100,25 +117,24 @@
 </svg>
 
 <!-- Ещё -->
-<div id="sheet" class="sheet" hidden>
-  <div class="sheet-body">
-    <div class="sheet-head"><h2>Ещё</h2><button id="btnClose" class="icon-btn" aria-label="Закрыть">✕</button></div>
+<!-- Настройки -->
+<main id="settingsView" class="screen" hidden>
+  <h1>Настройки</h1>
 
-    <label class="setting"><span>Вибрация при нажатии</span><input type="checkbox" id="optHaptic" switch></label>
-    <button id="btnSleep" class="danger wide">Перевести ТВ в сон</button>
+  <label class="setting"><span>Вибрация при нажатии</span><input type="checkbox" id="optHaptic" switch></label>
+  <button id="btnSleep" class="danger wide">Перевести ТВ в сон</button>
 
-    <h3>Как приложение на iPhone</h3>
-    <p class="muted">Safari → «Поделиться» → «На экран „Домой“». Пульт откроется без адресной строки.</p>
+  <h3>Как приложение на iPhone</h3>
+  <p class="muted">Safari → «Поделиться» → «На экран „Домой“». Пульт откроется без адресной строки.</p>
 
-    <h3>Защищённое подключение (HTTPS)</h3>
-    <p class="muted" id="tlsText">Необязательно. Скачайте сертификат телевизора, затем: Настройки → Основные → VPN и управление устройством → установить профиль; Настройки → Основные → Об этом устройстве → Доверие сертификатам → включить «Home TV Local CA». После этого откройте пульт по адресу <span id="httpsUrl"></span>.</p>
-    <a class="secondary wide" href="/ca.crt" download>Скачать сертификат</a>
+  <h3>Защищённое подключение (HTTPS)</h3>
+  <p class="muted" id="tlsText">Необязательно. Скачайте сертификат телевизора, затем: Настройки → Основные → VPN и управление устройством → установить профиль; Настройки → Основные → Об этом устройстве → Доверие сертификатам → включить «Home TV Local CA». После этого откройте пульт по адресу <span id="httpsUrl"></span>.</p>
+  <a class="secondary wide" href="/ca.crt" download>Скачать сертификат</a>
 
-    <h3>Подключённые устройства</h3>
-    <ul id="devices" class="devices"></ul>
-    <button id="btnLogout" class="secondary wide">Отключить это устройство</button>
-  </div>
-</div>
+  <h3>Подключённые устройства</h3>
+  <ul id="devices" class="devices"></ul>
+  <button id="btnLogout" class="secondary wide">Отключить это устройство</button>
+</main>
 
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="/app.js"></script>
