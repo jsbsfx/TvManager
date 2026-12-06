@@ -9,5 +9,11 @@
   "MetricsReportingEnabled": false,
   "DefaultBrowserSettingEnabled": false,
   "PromotionsEnabled": false,
-  "AutoplayAllowed": true
+  "AutoplayAllowed": true,
+  "LocalNetworkAccessAllowedForUrls": [
+    "http://lampa.mx"
+  ],
+  "OverrideSecurityRestrictionsOnInsecureOrigin": [
+    "http://lampa.mx"
+  ]
 }

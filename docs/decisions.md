@@ -45,6 +45,12 @@
   (`http://192.168.1.100:8090`, MatriX.145.1). Предупреждение HTTPS-First отключено политикой
   `HttpsOnlyMode=disallowed` (расширение Flatpak `org.chromium.Chromium.Policy.home-tv`,
   файл `deploy/chromium/home-tv.json`) — она действует только на Chromium этого NUC.
+- **Доступ к TorrServer**: Chromium (Local/Private Network Access) блокирует запросы
+  публичного сайта к адресам домашней сети, а для HTTP-страниц — вообще (не secure context).
+  Проверено headless-тестом (`--ip-address-space-overrides`): без политик — `Permission was
+  denied ... local address space` / `not a secure context`. Решение — политики
+  `OverrideSecurityRestrictionsOnInsecureOrigin` и `LocalNetworkAccessAllowedForUrls`
+  только для `http://lampa.mx`; после них запрос к `http://192.168.1.100:8090/echo` проходит.
 - **Внешний MPV**: в браузерной версии Lampa запуск внешнего плеера не предусмотрен (это
   возможности Android/desktop-сборок); используется встроенный HTML5-плеер. Bridge к MPV
   не делался, чтобы не выдумывать API Lampa.
