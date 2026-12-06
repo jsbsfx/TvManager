@@ -1,0 +1,12 @@
+# Home TV: HDRezka Client (Electron). Как у Ubuntu для Chrome/VS Code/Slack: профиль
+# лишь разрешает приложению user namespaces, чтобы работала его собственная песочница
+# Chromium (setuid chrome-sandbox недоступен — менеджер запускает с NoNewPrivileges).
+
+abi <abi/5.0>,
+include <tunables/global>
+
+profile home-tv-hdrezka-client /opt/hdrezka-client/hdrezka-client flags=(unconfined) {
+  userns,
+
+  include if exists <local/home-tv-hdrezka-client>
+}

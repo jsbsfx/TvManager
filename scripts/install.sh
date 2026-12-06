@@ -190,6 +190,10 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
     sudo chmod 4755 /opt/hdrezka-client/chrome-sandbox
     rm -rf "$HDC_TMP"
   fi
+  # песочница Chromium в HDRezka Client: профиль AppArmor разрешает только user namespaces
+  # (как профили Ubuntu для Chrome/VS Code); setuid-песочница при NoNewPrivileges не работает
+  install_file "$REPO/deploy/apparmor/home-tv-hdrezka-client" /etc/apparmor.d/home-tv-hdrezka-client 0644
+  sudo apparmor_parser -r /etc/apparmor.d/home-tv-hdrezka-client
   # RetroArch: раскладка пульта (deploy/retroarch/home-tv.cfg подключается через --appendconfig)
   sudo -u "$TV_USER" mkdir -p "$TV_HOME/.var/app/org.libretro.RetroArch/config/retroarch"
   install_file "$REPO/deploy/retroarch/home-tv.cfg" \
