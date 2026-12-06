@@ -24,7 +24,7 @@
   ],
   "tagline": "Фильмы и сериалы HDRezka",
   "window": {
-    "wm_class": "^rdx$|^RDX$",
+    "wm_class": "^rdx\\.Rdx$",
     "fullscreen": true,
     "timeout_s": 30
   },

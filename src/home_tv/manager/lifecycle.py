@@ -97,6 +97,7 @@ class Lifecycle:
         self.runtimes: dict[str, AppRuntime] = {}
         self.foreground: str | None = None  # None = лаунчер
         self.recent: list[str] = []  # недавно бывшие на экране приложения, первое — последнее
+        self.fader = None  # fade.Fader: затемнение при переключении окон (задаёт сервис)
 
     def runtime(self, manifest: Manifest) -> AppRuntime:
         rt = self.runtimes.get(manifest.id)
@@ -164,7 +165,8 @@ class Lifecycle:
             # иначе _watch уже обработал завершение
             return
         rt.window_id = win.wid
-        await self.bring_to_front(rt)
+        # новое окно оконный менеджер уже показал сам — затемнять поздно
+        await self.bring_to_front(rt, fade=False)
 
     async def _find_window(self, rt: AppRuntime) -> windows.Window | None:
         wcfg = rt.manifest.window
@@ -218,16 +220,27 @@ class Lifecycle:
         await self._set(rt, State.FAILED, f"приложение завершилось с ошибкой (код {code})")
 
     # ---------- фокус ----------
-    async def bring_to_front(self, rt: AppRuntime) -> None:
-        if self.foreground and self.foreground != rt.manifest.id:
-            await self.pause_foreground()
-        if not rt.window_id or not any(w.wid == rt.window_id for w in await windows.list_windows()):
-            win = await self._find_window(rt)
-            rt.window_id = win.wid if win else None
-        if rt.window_id:
-            if rt.manifest.window.get("fullscreen", True):
-                await windows.fullscreen(rt.window_id)
-            await windows.activate(rt.window_id)
+    async def bring_to_front(self, rt: AppRuntime, fade: bool = True) -> None:
+        fading = None
+        if fade and self.fader and self.foreground != rt.manifest.id:
+            fading = asyncio.create_task(self.fader.out())  # гаснет, пока ставится пауза
+        try:
+            if self.foreground and self.foreground != rt.manifest.id:
+                await self.pause_foreground()
+            if not rt.window_id or not any(w.wid == rt.window_id for w in await windows.list_windows()):
+                win = await self._find_window(rt)
+                rt.window_id = win.wid if win else None
+            if fading:
+                await fading
+            if rt.window_id:
+                if rt.manifest.window.get("fullscreen", True):
+                    await windows.fullscreen(rt.window_id)
+                await windows.activate(rt.window_id)
+        finally:
+            if fading:
+                if not fading.done():
+                    fading.cancel()
+                await self.fader.into()
         if rt.muted_by_manager:
             await audio.mute_streams(rt.all_pids(), False, rt.manifest.media_match)
             rt.muted_by_manager = False
@@ -289,8 +302,15 @@ class Lifecycle:
         return current if current in alive else None
 
     async def home(self) -> dict:
-        result = await self.pause_foreground()
-        await self.show_launcher()
+        fading = asyncio.create_task(self.fader.out()) if self.fader and self.foreground else None
+        try:
+            result = await self.pause_foreground()
+            if fading:
+                await fading
+            await self.show_launcher()
+        finally:
+            if fading:
+                await self.fader.into()
         return result
 
     # ---------- остановка ----------

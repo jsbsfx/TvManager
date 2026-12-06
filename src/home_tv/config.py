@@ -98,6 +98,7 @@ class Config:
             "parallax": lambda v: isinstance(v, bool),
             "tile_labels": lambda v: isinstance(v, bool),
             "keep_alive": lambda v: isinstance(v, bool),
+            "window_fade": lambda v: isinstance(v, bool),
             "background": lambda v: isinstance(v, str) and len(v) < 32,
             "columns": lambda v: v in (4, 5) and not isinstance(v, bool),
             "autoclose_min": lambda v: v in AUTOCLOSE_MIN and not isinstance(v, bool),

@@ -62,6 +62,7 @@ autoclose_min = 30
 # держать открытыми приложения из [apps] keep_alive (YouTube — для трансляций с телефона):
 # их не закрывают ни автозакрытие, ни лимит открытых. Переключается в настройках лаунчера.
 keep_alive = true
+window_fade = true  # плавное затемнение при переключении окон
 theme = "dark"
 animations = "full"     # full | reduced | off
 show_clock = true

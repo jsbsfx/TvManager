@@ -19,6 +19,7 @@ from ..registry import Registry, is_installed
 from . import audio, inputs, power
 from .adapters import get_adapter
 from .airplay_watch import AirPlayWatcher
+from .fade import Fader
 from .lifecycle import Lifecycle
 from .proc import run
 from .weather import Weather
@@ -42,6 +43,9 @@ class Manager:
             wake_on_play=bool(config.get("apps.wake_on_play", True)),
             max_apps=int(config.get("ui.max_apps", 0) or 0),
         )
+        # затемнение при переключении: настройка ui.window_fade, выключено вместе с анимациями
+        self.lifecycle.fader = Fader(lambda: self.config.get("ui.window_fade", True) is not False
+                                     and self.config.get("ui.animations", "full") != "off")
         self.weather = Weather(config, self.broadcast)
         self._power_key_at = 0.0
         self._home_at = 0.0
@@ -349,6 +353,10 @@ class Manager:
         os.chmod(path, 0o600)
         log.info("TV Manager %s слушает %s, модулей: %d, отклонено: %d",
                  __version__, path, len(self.registry.apps), len(self.registry.errors))
+        try:
+            await self.lifecycle.fader.restore()
+        except Exception:
+            log.exception("не удалось восстановить яркость")
         try:
             await self.lifecycle.adopt_running(list(self.registry.apps.values()))
         except Exception:
