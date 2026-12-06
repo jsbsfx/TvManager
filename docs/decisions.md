@@ -234,5 +234,7 @@
 
 - Android TV-версия VK Видео (`com.vk.tv`) только под ARM, отдельной ТВ-версии для
   браузера нет. Плитка `vkvideo` — vkvideo.ru в Chromium-киоске (как Lampa): user-agent
-  Samsung Tizen (`[vkvideo] user_agent`), стрелки пульта двигают фокус по странице
+  LG webOS с версией Chrome нашего Chromium (`[vkvideo] user_agent`; с Tizen без версии
+  Chrome сайт пишет «браузер устарел»), стрелки пульта двигают фокус по странице
   (`spatial_navigation` → `--enable-spatial-navigation`). Видео декодирует Chromium (VA-API).
+- Плитка «Android» всегда последняя в списке (менеджер, apps_list), как бы ни переставляли плитки.

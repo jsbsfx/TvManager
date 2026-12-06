@@ -18,10 +18,10 @@ torrserver_url = "http://192.168.1.100:8090"
 
 [vkvideo]
 # Отдельной ТВ-версии для браузера у VK Видео нет (на ТВ — только приложения, Android TV-версия
-# только под ARM). Сайт в киоске; представляемся телевизором Samsung (Tizen) — сайт может
-# отдать упрощённую разметку; стрелки пульта двигают фокус по ссылкам (spatial navigation).
+# только под ARM). Сайт в киоске; представляемся телевизором LG (webOS) с версией Chrome
+# нашего Chromium (без версии Chrome сайт пишет «браузер устарел»); стрелки пульта двигают фокус по ссылкам (spatial navigation).
 url = "https://vkvideo.ru"
-user_agent = "Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) Version/8.0 TV Safari/537.36"
+user_agent = "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 WebAppManager"
 spatial_navigation = true
 
 [kodi]

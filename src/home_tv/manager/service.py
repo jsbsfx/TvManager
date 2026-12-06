@@ -309,7 +309,10 @@ class Manager:
         order = self.config.get("ui.order", [])
         hidden = self.config.get("ui.hidden", [])
         items = []
-        for m in self.registry.ordered(order, hidden):
+        apps = self.registry.ordered(order, hidden)
+        # плитка «Android» всегда последней — при любой перестановке плиток
+        apps = [m for m in apps if m.id != ANDROID_TILE] + [m for m in apps if m.id == ANDROID_TILE]
+        for m in apps:
             rt = self.lifecycle.runtimes.get(m.id)
             item = m.public()
             item["installed"] = is_installed(m)
