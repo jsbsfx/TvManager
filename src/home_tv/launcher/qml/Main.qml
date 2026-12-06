@@ -340,6 +340,7 @@ Window {
         visible: secs > 0
         z: 50
         onVisibleChanged: if (visible) forceActiveFocus(); else focusZone("grid")
+        onActiveFocusChanged: if (visible && !activeFocus) Qt.callLater(forceActiveFocus)
         Connections {
             target: tv
             function onStatusChanged() {
@@ -362,10 +363,13 @@ Window {
                        text: "Без ответа вернётся само через " + resConfirm.secs + " с" }
             }
         }
-        Keys.onReturnPressed: { tv.confirmResolution(); secs = 0 }
-        Keys.onEnterPressed: { tv.confirmResolution(); secs = 0 }
-        Keys.onEscapePressed: { if (d.previous) tv.setResolution(d.previous); secs = 0 }
-        Keys.onBackPressed: { if (d.previous) tv.setResolution(d.previous); secs = 0 }
+        // Сочетания окна срабатывают раньше обычной обработки клавиш: OK не уйдёт в сетку плиток
+        // (иначе после перезапуска лаунчера OK запускал выбранное приложение)
+        function keep() { tv.confirmResolution(); secs = 0 }
+        function revert() { if (d.previous) tv.setResolution(d.previous); secs = 0 }
+        Shortcut { sequences: ["Return", "Enter", "Space"]; enabled: resConfirm.visible; context: Qt.WindowShortcut; onActivated: resConfirm.keep() }
+        Shortcut { sequences: ["Escape", "Back", "Backspace"]; enabled: resConfirm.visible; context: Qt.WindowShortcut; onActivated: resConfirm.revert() }
+        Keys.onPressed: (e) => { e.accepted = true }  // стрелки и прочее — не дальше диалога
     }
 
     PowerMenu {
