@@ -204,6 +204,9 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
     done
     [ "$WD_CHANGED" = 0 ] || sudo waydroid upgrade --offline
     # признак «телевизор» (leanback) в этом образе ломает SystemUI — не включаем
+    # «Назад» пульта (Escape) — настоящая BACK в Android-приложениях
+    sudo install -D -m 0644 "$REPO/deploy/waydroid/Vendor_0001_Product_0001.kl" \
+      /var/lib/waydroid/overlay/system/usr/keylayout/Vendor_0001_Product_0001.kl
     sudo systemctl enable --now waydroid-container
     # все разрешения Android-приложениям — после каждой установки/обновления
     install_file "$REPO/deploy/systemd/system/home-tv-waydroid-grant.service" \

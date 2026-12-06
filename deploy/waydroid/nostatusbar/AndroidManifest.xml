@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home TV: статический оверлей ресурсов Android (Waydroid) — высота верхней системной
+     панели 0: на ТВ часы/значки Android не нужны, приложения получают весь экран.
+     Собирается scripts/build-waydroid-overlay.sh, ставится в /product/overlay оверлеем Waydroid. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="ru.hometv.overlay.nostatusbar"
+    android:versionCode="1"
+    android:versionName="1.0">
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="10" />
+</manifest>

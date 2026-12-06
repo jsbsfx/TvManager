@@ -12,6 +12,15 @@ for pid in $(pgrep -x cage); do
 done
 i=0
 while pgrep -f "waydroid show-full-ui" >/dev/null && [ "$i" -lt 20 ]; do i=$((i + 1)); sleep 0.5; done
+# Сессия Android привязана к дисплею Wayland своего cage. Осталась от закрытого окна —
+# новый cage к ней не подключится, а Android зависнет в ожидании графики: останавливаем.
+if waydroid status 2>/dev/null | grep -q "Session:.*RUNNING"; then
+    waydroid session stop >/dev/null 2>&1
+    i=0
+    while waydroid status 2>/dev/null | grep -q "Session:.*RUNNING" && [ "$i" -lt 20 ]; do
+        i=$((i + 1)); sleep 0.5
+    done
+fi
 # внутри cage DISPLAY указывает на его Xwayland; окно cage ищем на основном X
 export HOME_TV_X_DISPLAY="${DISPLAY:-:0}"
 exec cage -d -- /opt/home-tv/bin/home-tv-waydroid-inner "$@"
