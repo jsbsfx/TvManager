@@ -100,12 +100,18 @@
     for (const app of state.apps) {
       const b = document.createElement("label");
       b.setAttribute("role", "button");
-      b.className = "app" + (app.state === "running" ? " running" : "") + (app.id === state.foreground ? " fg" : "");
+      const open = ["running", "background", "foreground"].includes(app.state);
+      b.className = "app" + (open ? " running" : "") + (app.audio ? " audio" : "") + (app.id === state.foreground ? " fg" : "");
       const ic = document.createElement("div"); ic.className = "ic";
       const c = Array.isArray(app.colors) ? app.colors.filter((x) => HEX.test(x)) : [];
       ic.style.background = c.length >= 2 ? `linear-gradient(135deg, ${c[0]}, ${c[1]})` : (c[0] || "#3a3a44");
       if (app.icon) { const img = document.createElement("img"); img.alt = ""; img.src = "/apps/" + encodeURIComponent(app.id) + "/icon"; ic.append(img); }
       else { const l = document.createElement("b"); l.textContent = (app.name || "?").slice(0, 1); ic.append(l); }
+      if (app.audio) {   // из приложения идёт звук
+        const ns = "http://www.w3.org/2000/svg";
+        const s = document.createElementNS(ns, "svg"); s.setAttribute("class", "i snd"); s.setAttribute("aria-label", "играет звук");
+        const u = document.createElementNS(ns, "use"); u.setAttribute("href", "#i-vol"); s.append(u); ic.append(s);
+      }
       const name = document.createElement("span"); name.textContent = app.name;
       const sw = document.createElement("input");
       sw.type = "checkbox"; sw.setAttribute("switch", ""); sw.className = "hsw"; sw.tabIndex = -1; sw.disabled = !hapticOn;

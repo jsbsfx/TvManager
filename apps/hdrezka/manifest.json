@@ -38,6 +38,6 @@
     "source": "неофициальный клиент HDRezka (Electron, закрытый код)"
   },
   "media": {
-    "match": "(?i)hdrezka|electron|chromium"
+    "match": "(?i)hdrezka"
   }
 }

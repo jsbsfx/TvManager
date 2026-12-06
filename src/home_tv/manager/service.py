@@ -226,6 +226,7 @@ class Manager:
             item = m.public()
             item["installed"] = is_installed(m)
             item["state"] = rt.state.value if rt else "stopped"
+            item["audio"] = bool(rt and rt.audio_playing)
             item["error"] = rt.last_error if rt else ""
             items.append(item)
         return items

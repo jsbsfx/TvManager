@@ -112,11 +112,46 @@ Item {
             }
         }
         // Индикатор состояния
+        readonly property bool isOpen: root.state_ === "background" || root.state_ === "foreground" || root.state_ === "running"
         Rectangle {
-            visible: root.state_ === "background" || root.state_ === "foreground" || root.state_ === "running"
+            visible: parent.isOpen && app.audio !== true
             width: 12; height: 12; radius: 6
             color: "#4ade80"
             anchors { top: parent.top; right: parent.right; margins: 14 }
+        }
+        // Из приложения идёт звук — значок динамика вместо точки
+        Rectangle {
+            id: audioBadge
+            visible: parent.isOpen && app.audio === true
+            width: Math.round(40 * root.k); height: width; radius: width / 2
+            color: Qt.rgba(0, 0, 0, 0.45)
+            anchors { top: parent.top; right: parent.right; margins: 10 }
+            Canvas {
+                id: spk
+                anchors.fill: parent
+                property real wave: 1.0
+                onWaveChanged: requestPaint()
+                onPaint: {
+                    var c = getContext("2d"), w = width, h = height
+                    c.reset()
+                    c.fillStyle = "#ffffff"; c.strokeStyle = "#ffffff"
+                    c.lineWidth = Math.max(2, w * 0.07); c.lineCap = "round"
+                    c.beginPath()
+                    c.moveTo(w * 0.20, h * 0.40); c.lineTo(w * 0.33, h * 0.40); c.lineTo(w * 0.50, h * 0.25)
+                    c.lineTo(w * 0.50, h * 0.75); c.lineTo(w * 0.33, h * 0.60); c.lineTo(w * 0.20, h * 0.60)
+                    c.closePath(); c.fill()
+                    c.globalAlpha = 0.5 + 0.5 * wave
+                    c.beginPath(); c.arc(w * 0.50, h * 0.50, w * 0.17, -0.8, 0.8); c.stroke()
+                    c.globalAlpha = wave
+                    c.beginPath(); c.arc(w * 0.50, h * 0.50, w * 0.29, -0.8, 0.8); c.stroke()
+                }
+                SequentialAnimation on wave {
+                    running: audioBadge.visible && root.dur > 0
+                    loops: Animation.Infinite
+                    NumberAnimation { to: 0.25; duration: 700; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1.0; duration: 700; easing.type: Easing.InOutSine }
+                }
+            }
         }
         Rectangle {
             visible: !root.installed

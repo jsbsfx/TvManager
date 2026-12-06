@@ -45,6 +45,7 @@ class AppRuntime:
     last_error: str = ""
     started_at: float = 0.0
     muted_by_manager: bool = False
+    audio_playing: bool = False  # из приложения сейчас идёт звук (значок на плитке)
     background_since: float | None = None  # monotonic: когда ушло в фон
     last_playback: str = ""  # статус MPRIS при прошлом опросе в фоне
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
@@ -66,7 +67,8 @@ class AppRuntime:
         return self.known_pids
 
     def public(self) -> dict:
-        return {"id": self.manifest.id, "state": self.state.value, "error": self.last_error}
+        return {"id": self.manifest.id, "state": self.state.value, "error": self.last_error,
+                "audio": self.audio_playing}
 
 
 def expand_arg(arg: str) -> str:
@@ -466,6 +468,19 @@ class Lifecycle:
             log.info("подхвачены уже запущенные приложения: %s", ", ".join(adopted))
         return adopted
 
+    # ---------- значок звука на плитке ----------
+    async def update_audio(self) -> None:
+        """Отмечает открытые приложения, из которых сейчас идёт звук (и не заглушённые нами)."""
+        open_ids = {rt.manifest.id for rt in self.runtimes.values()
+                    if rt.state in (State.FOREGROUND, State.BACKGROUND, State.RUNNING)}
+        streams = await audio.playing_streams() if open_ids else []
+        for rt in self.runtimes.values():
+            playing = (rt.manifest.id in open_ids and not rt.muted_by_manager
+                       and any(audio.stream_matches(s, rt.all_pids(), rt.manifest.media_match) for s in streams))
+            if playing != rt.audio_playing:
+                rt.audio_playing = playing
+                await self.emit("app.state", rt.public())
+
     # ---------- пробуждение по воспроизведению ----------
     async def wake_on_play(self) -> str | None:
         """Фоновое приложение, поставленное на паузу менеджером, само начало играть
@@ -504,6 +519,10 @@ class Lifecycle:
                 await self.unload_idle()
             except Exception:
                 log.exception("ошибка выгрузки простаивающих приложений")
+            try:
+                await self.update_audio()
+            except Exception:
+                log.exception("ошибка проверки звука приложений")
             try:
                 await self.wake_on_play()
             except Exception:

@@ -146,6 +146,7 @@ class Bridge(QObject):
                 if app.get("id") == data.get("id"):
                     app["state"] = data.get("state")
                     app["error"] = data.get("error", "")
+                    app["audio"] = bool(data.get("audio"))
                     changed = True
             if changed:
                 self._apps = list(self._apps)

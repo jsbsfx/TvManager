@@ -56,7 +56,7 @@ class Remote:
             return
         self.state.update(
             manager=True, foreground=st.get("foreground"), audio=st.get("audio") or {},
-            apps=[{k: a.get(k) for k in ("id", "name", "state", "colors")} | {"icon": bool(a.get("icon"))}
+            apps=[{k: a.get(k) for k in ("id", "name", "state", "colors")} | {"audio": bool(a.get("audio"))} | {"icon": bool(a.get("icon"))}
                   for a in apps if a.get("installed", True) and a.get("kind") != "system"])
         await self.push()
 

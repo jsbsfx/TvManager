@@ -65,6 +65,46 @@ async def stream_nodes_for_pids(pids: set[int], match: str = "") -> list[int]:
     return nodes
 
 
+def _streams(objs: list) -> list[dict]:
+    out = []
+    for obj in objs:
+        if obj.get("type") != "PipeWire:Interface:Node":
+            continue
+        info = obj.get("info") or {}
+        props = info.get("props") or {}
+        if props.get("media.class") != "Stream/Output/Audio":
+            continue
+        try:
+            pid = int(props.get("application.process.id", -1))
+        except (TypeError, ValueError):
+            pid = -1
+        names = [str(props.get(k, "")) for k in ("pipewire.access.portal.app_id", "application.name",
+                                                    "application.process.binary", "snap.name")]
+        out.append({"id": int(obj["id"]), "pid": pid, "names": [n for n in names if n],
+                    "running": info.get("state") == "running"})
+    return out
+
+
+async def playing_streams() -> list[dict]:
+    """Потоки воспроизведения, которые сейчас реально выводят звук (узел в состоянии running)."""
+    code, out = await run(["pw-dump"], timeout=5)
+    if code != 0:
+        return []
+    try:
+        return [s for s in _streams(json.loads(out)) if s["running"]]
+    except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+        return []
+
+
+def stream_matches(stream: dict, pids: set[int], match: str = "") -> bool:
+    if stream["pid"] in pids:
+        return True
+    if match:
+        rx = re.compile(match, re.I)
+        return any(rx.search(n) for n in stream["names"])
+    return False
+
+
 async def mute_streams(pids: set[int], muted: bool, match: str = "") -> int:
     """Глушит/включает аудиопотоки приложения. Возвращает число затронутых потоков.
 

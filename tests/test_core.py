@@ -667,3 +667,21 @@ HDMI-1 disconnected
     assert display.available() == ["720p", "1080p", "1440p", "2160p"]
     assert display.current() == "1080p"
     assert display.scale("2160p") == 2.0 and display.normalize("8k") == "1080p"
+
+
+def test_audio_stream_matching():
+    from home_tv.manager import audio
+    objs = [
+        {"type": "PipeWire:Interface:Node", "id": 45, "info": {"state": "running", "props": {
+            "media.class": "Stream/Output/Audio", "application.name": "Chromium", "application.process.id": 133,
+            "pipewire.access.portal.app_id": "org.chromium.Chromium"}}},
+        {"type": "PipeWire:Interface:Node", "id": 46, "info": {"state": "idle", "props": {
+            "media.class": "Stream/Output/Audio", "application.name": "Plex", "application.process.id": 7}}},
+        {"type": "PipeWire:Interface:Node", "id": 52, "info": {"state": "running", "props": {"media.class": "Audio/Sink"}}},
+    ]
+    streams = audio._streams(objs)
+    assert [s["id"] for s in streams] == [45, 46] and [s["running"] for s in streams] == [True, False]
+    lampa = r"^Chromium$|org\.chromium\.Chromium"
+    assert audio.stream_matches(streams[0], set(), lampa)
+    assert not audio.stream_matches(streams[0], set(), "(?i)hdrezka")
+    assert audio.stream_matches(streams[1], {7}, "")
