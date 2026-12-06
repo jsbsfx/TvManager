@@ -94,6 +94,7 @@ class Config:
             "show_clock": lambda v: isinstance(v, bool),
             "parallax": lambda v: isinstance(v, bool),
             "background": lambda v: isinstance(v, str) and len(v) < 32,
+            "columns": lambda v: v in (4, 5) and not isinstance(v, bool),
             "order": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,
             "hidden": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,
         }

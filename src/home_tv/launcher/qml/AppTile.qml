@@ -11,7 +11,8 @@ Item {
     property bool parallax: true
     property real tiltX: 0      // -1..1, направление последнего перемещения
     property bool dark: true
-    width: 300; height: 180
+    property real k: 1.0      // масштаб плитки (сетка 4 в ряд)
+    width: Math.round(300 * k); height: Math.round(180 * k)
 
     readonly property bool installed: app.installed === true
     readonly property string state_: app.state || "stopped"
@@ -37,24 +38,24 @@ Item {
         Image {
             id: glyph
             source: root.app.icon ? "file://" + root.app.icon : ""
-            sourceSize.width: 96; sourceSize.height: 96
-            width: 96; height: 96
+            sourceSize.width: Math.round(96 * root.k); sourceSize.height: Math.round(96 * root.k)
+            width: Math.round(96 * root.k); height: Math.round(96 * root.k)
             smooth: true
             asynchronous: true
             cache: true
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: -14
+            anchors.verticalCenterOffset: -14 * root.k
             anchors.horizontalCenterOffset: root.parallax && root.focused ? root.tiltX * 6 : 0
             Behavior on anchors.horizontalCenterOffset { NumberAnimation { duration: root.dur * 1.5; easing.type: Easing.OutCubic } }
         }
         Text {
             text: root.app.name || ""
             color: "white"
-            font.pixelSize: 26
+            font.pixelSize: Math.round(26 * root.k)
             font.weight: Font.DemiBold
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 16
+            anchors.bottomMargin: Math.round(16 * root.k)
             anchors.horizontalCenterOffset: glyph.anchors.horizontalCenterOffset * 0.5
         }
         // Блик при фокусе (статический, без постоянной анимации)

@@ -29,6 +29,7 @@ FocusScope {
         { key: "parallax", title: "Параллакс плиток", value: ui.parallax === false ? "Выкл" : "Вкл" },
         { key: "show_clock", title: "Часы", value: ui.show_clock === false ? "Скрыты" : "Показаны" },
         { key: "background", title: "Фон", value: label({ aurora: "Цветное сияние", plain: "Однотонный" }, ui.background || "aurora") },
+        { key: "columns", title: "Плиток в ряд", value: ui.columns === 4 ? "4 (крупнее)" : "5" },
         { key: "volume", title: "Громкость", value: aud.available ? (aud.muted ? "Без звука" : aud.volume + "%") : "нет выхода" },
         { key: "reorder", title: "Порядок плиток", value: "OK — переместить выбранную" },
         { key: "network", title: "Сеть", value: (net.addresses || []).map(function (a) { return a.iface + " " + a.ip }).join(", ") || "нет подключения" },
@@ -42,6 +43,7 @@ FocusScope {
         else if (k === "parallax") tv.setUi("parallax", ui.parallax === false)
         else if (k === "show_clock") tv.setUi("show_clock", ui.show_clock === false)
         else if (k === "background") cycle("background", ["aurora", "plain"], dir)
+        else if (k === "columns") tv.setUi("columns", ui.columns === 4 ? 5 : 4)
         else if (k === "volume") tv.volumeChange(dir * 5)
     }
 

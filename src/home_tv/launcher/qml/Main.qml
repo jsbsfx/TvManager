@@ -31,6 +31,10 @@ Window {
     property string movingId: ""
     property real tilt: 0
     // Прокрутка страницы: на экране помещаются 2 ряда под Top Shelf; ниже — сдвигаем всё вверх.
+    // сетка плиток: 5 в ряд (по умолчанию) или 4 крупнее — выбор в настройках
+    readonly property int cols: tv.ui.columns === 4 ? 4 : 5
+    readonly property real tileK: cols === 4 ? 1.33 : 1.0
+    readonly property int gridTop: cols === 4 ? 430 : 500
     readonly property int currentRow: Math.floor(Math.max(0, grid.currentIndex) / grid.columns)
     readonly property real pageShift: Math.max(0, currentRow - 1) * grid.cellHeight
 
@@ -99,7 +103,7 @@ Window {
         opacity: pageShift > 0 ? 0.0 : 1.0
         Behavior on y { NumberAnimation { duration: theme.dur * 1.6; easing.type: Easing.OutCubic } }
         Behavior on opacity { NumberAnimation { duration: theme.dur } }
-        width: parent.width - 192; height: 420
+        width: parent.width - 192; height: win.gridTop - 80
 
         Column {
             anchors.left: parent.left
@@ -206,11 +210,12 @@ Window {
         id: grid
         focus: true
         x: 96 - 22
-        y: 500 - pageShift
+        y: win.gridTop - pageShift
         Behavior on y { NumberAnimation { duration: theme.dur * 1.6; easing.type: Easing.OutCubic } }
         width: parent.width - 192 + 44
         height: Math.ceil(count / columns) * cellHeight + 60
-        cellWidth: 344; cellHeight: 262
+        cellWidth: win.cols === 4 ? Math.floor(width / 4) : 344
+        cellHeight: Math.round(82 + 180 * win.tileK)
         model: apps
         clip: false
         interactive: false
@@ -223,6 +228,7 @@ Window {
             AppTile {
                 id: tile
                 app: modelData
+                k: win.tileK
                 x: 22; y: 30
                 focused: zone === "grid" && index === grid.currentIndex
                 moving: movingId === modelData.id

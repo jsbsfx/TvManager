@@ -58,6 +58,7 @@ animations = "full"     # full | reduced | off
 show_clock = true
 parallax = true
 background = "aurora"
+columns = 5             # плиток в ряд: 5 или 4 (крупнее); меняется в настройках
 order = ["plex", "youtube", "lampa", "hdrezka", "hdrezka-atv",
          "steamlink", "kodi", "retroarch", "airplay",
          "kinopoisk-atv", "rutube-atv", "vkvideo-atv"]
