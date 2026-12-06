@@ -51,6 +51,10 @@
   denied ... local address space` / `not a secure context`. Решение — политики
   `OverrideSecurityRestrictionsOnInsecureOrigin` и `LocalNetworkAccessAllowedForUrls`
   только для `http://lampa.mx`; после них запрос к `http://192.168.1.100:8090/echo` проходит.
+- **Выход из Lampa**: в браузерной версии Lampa «Выход» (ядро и плагин «Выход в меню»)
+  ничего не закрывает — команды выхода есть только для ТВ-платформ. Расширение Chromium
+  `deploy/chromium/exit-ext` оборачивает `Lampa.Activity.out()` и закрывает окно; менеджер
+  видит завершение и показывает лаунчер. Проверено headless-тестом.
 - **Внешний MPV**: в браузерной версии Lampa запуск внешнего плеера не предусмотрен (это
   возможности Android/desktop-сборок); используется встроенный HTML5-плеер. Bridge к MPV
   не делался, чтобы не выдумывать API Lampa.

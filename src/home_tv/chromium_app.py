@@ -35,7 +35,11 @@ def build_argv(app_id: str, url: str, home: str) -> list[str]:
     if not ID_RE.match(app_id):
         raise ValueError(f"недопустимый id: {app_id!r}")
     validate_url(url)
-    profile = os.path.join(home, ".var/app", FLATPAK_ID, "home-tv-profiles", app_id)
+    base = os.path.join(home, ".var/app", FLATPAK_ID)
+    profile = os.path.join(base, "home-tv-profiles", app_id)
+    # Расширение «Выход» (deploy/chromium/exit-ext) ставит install.sh в каталог, видимый песочнице
+    exit_ext = os.path.join(base, "home-tv-extensions", "exit")
+    extra = [f"--load-extension={exit_ext}"] if os.path.isfile(os.path.join(exit_ext, "manifest.json")) else []
     return [
         "flatpak", "run", FLATPAK_ID,
         f"--user-data-dir={profile}",
@@ -52,6 +56,7 @@ def build_argv(app_id: str, url: str, home: str) -> list[str]:
         "--autoplay-policy=no-user-gesture-required",
         "--password-store=basic",
         "--lang=ru",
+        *extra,
     ]
 
 

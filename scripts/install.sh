@@ -164,6 +164,10 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
   # (TLS к lampa.mx у провайдера обрывается), иначе Chromium показывает предупреждение.
   install_file "$REPO/deploy/chromium/home-tv.json" \
     /var/lib/flatpak/extension/org.chromium.Chromium.Policy.home-tv/x86_64/1/policies/managed/home-tv.json 0644
+  # Расширение «Выход» для веб-приложений в киоске (Lampa сама окно не закрывает)
+  EXT_DST="$TV_HOME/.var/app/org.chromium.Chromium/home-tv-extensions/exit"
+  sudo -u "$TV_USER" mkdir -p "$EXT_DST"
+  sudo rsync -a --delete --chown="$TV_USER:$TV_USER" "$REPO/deploy/chromium/exit-ext/" "$EXT_DST/"
   # Plex HTPC: аппаратное декодирование (VA-API). Скрипт /app/bin/Plex жёстко задаёт
   # LIBVA_DRIVERS_PATH=/app/lib/dri, где драйвера нет. Делаем копию скрипта с путём к
   # iHD из расширения org.freedesktop.Platform.VAAPI.Intel; манифест запускает её через

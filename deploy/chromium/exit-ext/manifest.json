@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Home TV: выход из веб-приложений",
+  "description": "Закрывает окно киоска, когда веб-приложение (Lampa) выполняет «Выход». Нужно, т.к. браузерная версия Lampa сама окно не закрывает.",
+  "version": "1.0",
+  "background": { "service_worker": "sw.js" },
+  "content_scripts": [
+    { "matches": ["http://*/*", "https://*/*"], "js": ["main.js"], "world": "MAIN", "run_at": "document_start" },
+    { "matches": ["http://*/*", "https://*/*"], "js": ["bridge.js"], "run_at": "document_start" }
+  ]
+}
