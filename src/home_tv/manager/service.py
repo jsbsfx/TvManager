@@ -69,7 +69,8 @@ class Manager:
         self.pointer = Pointer()
         self.back_hold = BackHold(self._close_hint, self.close_foreground,
                                   on_cancel=lambda: self.broadcast("toast.hide", {}),
-                                  on_press=self._back_pressed)
+                                  on_tap=self._back_pressed, on_down=self._back_down)
+        self._home_at_down = False
         self._display_pending: dict | None = None
         self._display_available: list[str] | None = None
         self._power_key_at = 0.0
@@ -190,13 +191,19 @@ class Manager:
         if self.lifecycle.foreground in self.registry.apps:
             await self.broadcast("toast", {"message": "Удерживайте, чтобы закрыть приложение"})
 
-    async def _back_pressed(self) -> None:
-        """«Назад» на домашнем экране Android (TV Launcher) — в наш лаунчер: сам он «Назад»
-        не обрабатывает, и из плитки «Android» иначе не выйти. Проверка в момент нажатия:
-        «Назад» внутри приложения выводит на этот экран — это ещё не выход."""
+    def _back_down(self) -> None:
         cur = self.lifecycle.foreground
         rt = self.lifecycle.runtimes.get(cur) if cur else None
-        if not rt or not rt.shared_window or not android_front(ANDROID_HOME):
+        self._home_at_down = bool(rt and rt.shared_window and android_front(ANDROID_HOME))
+
+    async def _back_pressed(self) -> None:
+        """Короткое «Назад» на домашнем экране Android (TV Launcher) — в наш лаунчер: сам он
+        «Назад» не обрабатывает, и из плитки «Android» иначе не выйти. Срабатывает при
+        отпускании, если до подсказки удержания не дошло, — иначе удержание («выключить
+        Android») не успевало: первое же нажатие уводило в лаунчер."""
+        cur = self.lifecycle.foreground
+        rt = self.lifecycle.runtimes.get(cur) if cur else None
+        if not self._home_at_down or not rt or not rt.shared_window or not android_front(ANDROID_HOME):
             return
         log.info("«Назад» на домашнем экране Android — в лаунчер")
         await self.home_pressed()
@@ -207,7 +214,9 @@ class Manager:
             cur = self.lifecycle.foreground
             if cur is None or cur not in self.registry.apps:
                 return {"action": "none"}
-            if cur == ANDROID_TILE:
+            rt = self.lifecycle.runtimes.get(cur)
+            if rt and rt.shared_window:
+                # любое Android-приложение: выключаем Android целиком, со всеми приложениями
                 await self.broadcast("toast", {"message": "Android: выключен"})
                 await self.lifecycle.stop_android()
                 return {"action": "closed", "app": cur}

@@ -728,3 +728,22 @@ def test_android_front(tmp_path):
     assert android_front("com.tvlauncher", tmp_path)
     assert not android_front("ru.rutube.app", tmp_path)
     assert not android_front("ru.kinopoisk.tv", tmp_path)
+
+
+def test_back_tap_only_before_hint():
+    import asyncio
+    from home_tv.manager.keyhold import BackHold
+    calls = []
+
+    async def rec(name):
+        calls.append(name)
+
+    async def main():
+        bh = BackHold(lambda: rec("hint"), lambda: rec("hold"), hint_s=0.05, hold_s=0.2,
+                      on_tap=lambda: rec("tap"), on_down=lambda: calls.append("down"))
+        bh._loop = asyncio.get_running_loop()
+        bh._on_key(True); await asyncio.sleep(0.01); bh._on_key(False); await asyncio.sleep(0.01)
+        bh._on_key(True); await asyncio.sleep(0.1); bh._on_key(False); await asyncio.sleep(0.01)
+
+    asyncio.run(main())
+    assert calls == ["down", "tap", "down", "hint"]
