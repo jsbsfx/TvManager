@@ -580,3 +580,45 @@ def test_previous_app_for_double_home(tmp_path):
     lc.runtimes["plex"].state = State.STOPPED
     assert lc.previous_app("kodi") == "kodi"
     assert Lifecycle(emit).previous_app(None) is None
+
+
+def test_double_home_waits_for_first_press(tmp_path):
+    from home_tv.manager import service as svc
+
+    order = []
+
+    class FakeLC:
+        foreground = "kodi"
+
+        async def home(self):
+            await asyncio.sleep(0.3)  # пауза приложения и вывод лаунчера — небыстро
+            order.append("home")
+            return {}
+
+        def previous_app(self, current):
+            return "youtube" if current == "kodi" else None
+
+        async def launch(self, m):
+            order.append("launch " + m.id)
+            return {}
+
+    class M:
+        id = "youtube"
+        name = "YouTube"
+
+    async def scenario():
+        mgr = svc.Manager.__new__(svc.Manager)
+        mgr.config = Config({"remote": {"home_double_press_s": 0.8}}, tmp_path / "ui.json")
+        mgr.lifecycle = FakeLC()
+        mgr.registry = type("R", (), {"apps": {"youtube": M()}})()
+        mgr._home_at, mgr._home_from, mgr._home_lock = 0.0, None, asyncio.Lock()
+
+        async def bc(*_a):
+            pass
+        mgr.broadcast = bc
+        first = asyncio.create_task(mgr.home_pressed())
+        await asyncio.sleep(0.05)
+        await mgr.home_pressed()
+        await first
+        assert order == ["home", "launch youtube"]  # лаунчер не выходит поверх приложения
+    asyncio.run(scenario())

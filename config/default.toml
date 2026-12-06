@@ -82,7 +82,7 @@ wm_class = "home-tv-launcher"
 home_keys = ["XF86HomePage", "Super_L"]
 power_double_press_s = 2.5
 # двойное нажатие «Домой» — переключение на предыдущее приложение (окно, с)
-home_double_press_s = 0.6
+home_double_press_s = 0.8
 
 [airplay]
 enabled = true

@@ -46,23 +46,31 @@ class Manager:
         self._power_key_at = 0.0
         self._home_at = 0.0
         self._home_from: str | None = None
+        self._home_lock = asyncio.Lock()
         self.airplay = AirPlayWatcher(self._airplay_start, self._airplay_end)
 
     async def home_pressed(self) -> dict:
         """«Домой»: одно нажатие — лаунчер; второе в течение remote.home_double_press_s —
-        переключение на предыдущее приложение (то, что было на экране до текущего)."""
+        переключение на предыдущее приложение (то, что было на экране до текущего).
+
+        Нажатия обрабатываются строго по очереди: первое (пауза + лаунчер) занимает до секунды,
+        и без очереди его «лаунчер» мог выйти поверх уже открытого вторым нажатием приложения.
+        Время нажатия берётся в момент прихода команды, а не после ожидания очереди."""
         now = time.monotonic()
-        window = float(self.config.get("remote.home_double_press_s", 0.6))
+        window = float(self.config.get("remote.home_double_press_s", 0.8))
         if self._home_at and now - self._home_at <= window:
             self._home_at = 0.0
-            target = self.lifecycle.previous_app(self._home_from)
-            if target and target in self.registry.apps:
-                await self.broadcast("toast", {"message": f"→ {self.registry.apps[target].name}"})
-                return await self.lifecycle.launch(self.registry.apps[target])
-            return {"status": "no_previous"}
+            async with self._home_lock:
+                target = self.lifecycle.previous_app(self._home_from)
+                log.info("Домой ×2: %s → %s", self._home_from, target)
+                if target and target in self.registry.apps:
+                    await self.broadcast("toast", {"message": f"→ {self.registry.apps[target].name}"})
+                    return await self.lifecycle.launch(self.registry.apps[target])
+                return {"status": "no_previous"}
         self._home_at = now
         self._home_from = self.lifecycle.foreground
-        return await self.lifecycle.home()
+        async with self._home_lock:
+            return await self.lifecycle.home()
 
     def _keep_alive(self) -> list[str]:
         """[apps] keep_alive (YouTube для трансляций), если не выключено в настройках (ui.keep_alive)."""
