@@ -203,6 +203,14 @@ class Bridge(QObject):
     def power(self, action: str, confirm: bool):
         self._send("power", {"action": action, "confirm": confirm})
 
+    @Slot(str)
+    def setResolution(self, res: str):
+        self._send("display.set", {"resolution": res})
+
+    @Slot()
+    def confirmResolution(self):
+        self._send("display.confirm")
+
     @Slot()
     def stopAll(self):
         self._send("apps.stop_all")

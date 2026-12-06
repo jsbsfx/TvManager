@@ -10,7 +10,7 @@ FocusScope {
     opacity: 0
     Behavior on opacity { NumberAnimation { duration: theme ? theme.dur : 0 } }
 
-    function open() { opacity = 1; keepIndex = 0; list.currentIndex = 0; list.forceActiveFocus() }
+    function open() { resChoice = ""; opacity = 1; keepIndex = 0; list.currentIndex = 0; list.forceActiveFocus() }
     function close() { opacity = 0; closed() }
 
     readonly property var ui: tv.ui
@@ -41,10 +41,20 @@ FocusScope {
         return n
     }
 
+    // Разрешение: стрелками выбирается вариант, OK — применить (с подтверждением и откатом)
+    readonly property var disp: tv.status.display || {}
+    readonly property var resLabels: ({ "1080p": "1080p (Full HD)", "1440p": "1440p (2K)", "2160p": "4K" })
+    property string resChoice: ""
+    function resCurrent() { return disp.resolution || "1080p" }
+    function resValue() {
+        var c = resChoice || resCurrent()
+        return (resLabels[c] || c) + (c !== resCurrent() ? " — OK, применить" : "")
+    }
     readonly property var rows: [
         { key: "stop_all", title: "Закрыть все приложения", danger: true, value: closing ? "закрываю…" : (openCount() > 0 ? "открыто: " + openCount() : "нет открытых") },
         { key: "theme", title: "Тема", value: label({ dark: "Тёмная", light: "Светлая" }, ui.theme || "dark") },
         { key: "animations", title: "Анимации", value: label({ full: "Полные", reduced: "Сниженные", off: "Выключены" }, ui.animations || "full") },
+        { key: "resolution", title: "Разрешение экрана", value: resValue() },
         { key: "window_fade", title: "Затемнение при переключении", value: ui.window_fade === false ? "Выкл" : "Вкл" },
         { key: "parallax", title: "Параллакс плиток", value: ui.parallax === false ? "Выкл" : "Вкл" },
         { key: "show_clock", title: "Часы", value: ui.show_clock === false ? "Скрыты" : "Показаны" },
@@ -79,6 +89,11 @@ FocusScope {
         else if (k === "parallax") tv.setUi("parallax", ui.parallax === false)
         else if (k === "show_clock") tv.setUi("show_clock", ui.show_clock === false)
         else if (k === "background") cycle("background", ["aurora", "plain"], dir)
+        else if (k === "resolution") {
+            var av = disp.available || ["1080p"]
+            var ci = av.indexOf(resChoice || resCurrent()); if (ci < 0) ci = 0
+            resChoice = av[Math.max(0, Math.min(av.length - 1, ci + dir))]
+        }
         else if (k === "window_fade") tv.setUi("window_fade", ui.window_fade === false)
         else if (k === "keep_alive") tv.setUi("keep_alive", ui.keep_alive === false)
         else if (k === "tile_labels") tv.setUi("tile_labels", ui.tile_labels === false)
@@ -152,6 +167,10 @@ FocusScope {
                     tv.stopAll()
                 }
                 else if (k === "volume") tv.volumeMute()
+                else if (k === "resolution") {
+                    if (root.resChoice && root.resChoice !== root.resCurrent()) tv.setResolution(root.resChoice)
+                    else root.change(1)
+                }
                 else root.change(1)
             }
         }

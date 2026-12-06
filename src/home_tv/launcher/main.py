@@ -17,6 +17,15 @@ QML_DIR = Path(__file__).resolve().parent / "qml"
 
 def main() -> int:
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+    # интерфейс нарисован под 1920×1080: на 1440p/4K масштабируем, чтобы он был того же размера
+    try:
+        from ..config import Config
+        from .. import display
+        factor = display.scale(Config.load().get("ui.resolution", display.DEFAULT))
+        if factor != 1.0:
+            os.environ.setdefault("QT_SCALE_FACTOR", f"{factor:.4f}")
+    except Exception:  # noqa: BLE001 — без масштаба лаунчер всё равно должен запуститься
+        pass
     app = QGuiApplication(sys.argv)
     app.setApplicationName("home-tv-launcher")
     app.setApplicationDisplayName("Home TV")

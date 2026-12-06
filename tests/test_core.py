@@ -649,3 +649,19 @@ def test_fader_always_returns_to_full_brightness():
         assert f.level == 1.0 and fx.levels[-1] == 1.0
         f._task.cancel()
     asyncio.run(scenario())
+
+
+def test_display_modes_parse(monkeypatch):
+    from home_tv import display
+    out = """Screen 0: minimum 320 x 200, current 1920 x 1080
+DP-1 connected primary 1920x1080+0+0 600mm x 340mm
+   1920x1080     60.00*+  50.00
+   3840x2160     60.00 +  50.00
+   2560x1440     59.95
+DP-2 disconnected
+HDMI-1 disconnected
+"""
+    monkeypatch.setattr(display, "_xrandr", lambda *a, **k: (0, out))
+    assert display.output_and_modes() == ("DP-1", {"1920x1080", "3840x2160", "2560x1440"})
+    assert display.available() == ["1080p", "1440p", "2160p"]
+    assert display.scale("2160p") == 2.0 and display.normalize("8k") == "1080p"

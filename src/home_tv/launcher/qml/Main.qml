@@ -331,6 +331,43 @@ Window {
         onReorderRequested: { movingId = current.id || ""; focusZone("grid") }
     }
 
+    // ---------- подтверждение нового разрешения: без ответа менеджер сам вернёт прежнее ----------
+    FocusScope {
+        id: resConfirm
+        readonly property var d: tv.status.display || {}
+        property int secs: 0
+        anchors.fill: parent
+        visible: secs > 0
+        z: 50
+        onVisibleChanged: if (visible) forceActiveFocus(); else focusZone("grid")
+        Connections {
+            target: tv
+            function onStatusChanged() {
+                var p = (tv.status.display || {}).pending_s || 0
+                if (p > 0 && (resConfirm.secs === 0 || p < resConfirm.secs)) { resConfirm.secs = p; resTick.restart() }
+                if (p === 0) resConfirm.secs = 0
+            }
+        }
+        Timer { id: resTick; interval: 1000; repeat: true; onTriggered: if (resConfirm.secs > 0) resConfirm.secs-- ; else stop() }
+        Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.6) }
+        Rectangle {
+            anchors.centerIn: parent; width: 1000; height: 360; radius: 32; color: theme.panel
+            Column {
+                anchors.centerIn: parent; spacing: 24
+                Text { anchors.horizontalCenter: parent.horizontalCenter; color: theme.text; font.pixelSize: 48; font.weight: Font.Bold
+                       text: "Оставить " + ({ "1080p": "1080p", "1440p": "1440p", "2160p": "4K" }[resConfirm.d.resolution] || resConfirm.d.resolution) + "?" }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; color: theme.sub; font.pixelSize: 30
+                       text: "OK — оставить · Назад — вернуть прежнее" }
+                Text { anchors.horizontalCenter: parent.horizontalCenter; color: theme.sub; font.pixelSize: 30
+                       text: "Без ответа вернётся само через " + resConfirm.secs + " с" }
+            }
+        }
+        Keys.onReturnPressed: { tv.confirmResolution(); secs = 0 }
+        Keys.onEnterPressed: { tv.confirmResolution(); secs = 0 }
+        Keys.onEscapePressed: { if (d.previous) tv.setResolution(d.previous); secs = 0 }
+        Keys.onBackPressed: { if (d.previous) tv.setResolution(d.previous); secs = 0 }
+    }
+
     PowerMenu {
         id: power
         anchors.fill: parent

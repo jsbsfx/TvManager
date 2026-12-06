@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .. import __version__, protocol
+from .. import __version__, display, protocol
 from ..config import Config
 from ..registry import Registry, is_installed
 from . import audio, inputs, power
@@ -47,9 +47,72 @@ class Manager:
         self.lifecycle.fader = Fader(lambda: self.config.get("ui.window_fade", True) is not False
                                      and self.config.get("ui.animations", "full") != "off")
         self.weather = Weather(config, self.broadcast)
+        self._display_pending: dict | None = None
+        self._display_available: list[str] | None = None
         self._power_key_at = 0.0
         self._home_lock = asyncio.Lock()
         self.airplay = AirPlayWatcher(self._airplay_start, self._airplay_end)
+
+    # ---------- разрешение экрана ----------
+    DISPLAY_CONFIRM_S = 20
+
+    def display_status(self) -> dict:
+        pend = self._display_pending
+        left = 0
+        if pend:
+            left = max(0, int(pend["deadline"] - asyncio.get_running_loop().time()))
+        return {"resolution": display.normalize(self.config.get("ui.resolution")),
+                "available": self._display_available, "pending_s": left,
+                "previous": pend["previous"] if pend else None}
+
+    async def _restart_launcher(self) -> None:
+        await run(["systemctl", "--user", "restart", "home-tv-launcher.service"], timeout=20)
+
+    async def display_set(self, res) -> dict:
+        if res not in display.MODES:
+            raise protocol.ProtocolError("bad_params", "resolution: 1080p, 1440p или 2160p")
+        if self._display_available is None:
+            self._display_available = await asyncio.to_thread(display.available)
+        if res not in self._display_available:
+            raise protocol.ProtocolError("bad_params", "этот режим экран не поддерживает")
+        prev = display.normalize(self.config.get("ui.resolution"))
+        if res == prev and not self._display_pending:
+            return {"status": "unchanged"}
+        if self._display_pending:  # повторная смена до подтверждения — откатываться к исходному
+            prev = self._display_pending["previous"]
+            self._display_pending["task"].cancel()
+            if res == prev:  # «Назад» в окне подтверждения — сразу вернуть прежний режим
+                self._display_pending = None
+                await asyncio.to_thread(display.apply, prev)
+                self.config.set_ui("resolution", prev)
+                await self._restart_launcher()
+                return {"status": "reverted"}
+        if not await asyncio.to_thread(display.apply, res):
+            raise protocol.ProtocolError("failed", "не удалось включить режим")
+        self.config.set_ui("resolution", res)
+        loop = asyncio.get_running_loop()
+        self._display_pending = {"previous": prev, "deadline": loop.time() + self.DISPLAY_CONFIRM_S,
+                                 "task": asyncio.create_task(self._display_revert_later())}
+        log.info("разрешение: %s → %s (ждём подтверждения)", prev, res)
+        await self._restart_launcher()
+        return {"status": "pending", "confirm_s": self.DISPLAY_CONFIRM_S}
+
+    async def _display_revert_later(self) -> None:
+        await asyncio.sleep(self.DISPLAY_CONFIRM_S)
+        pend, self._display_pending = self._display_pending, None
+        if not pend:
+            return
+        log.warning("разрешение не подтверждено — возвращаю %s", pend["previous"])
+        await asyncio.to_thread(display.apply, pend["previous"])
+        self.config.set_ui("resolution", pend["previous"])
+        await self._restart_launcher()
+
+    def display_confirm(self) -> dict:
+        pend, self._display_pending = self._display_pending, None
+        if pend:
+            pend["task"].cancel()
+            log.info("разрешение %s подтверждено", self.config.get("ui.resolution"))
+        return {"status": "confirmed" if pend else "nothing"}
 
     async def menu_pressed(self) -> dict:
         """«Меню»: в приложении — переключение на предыдущее открытое (повторное нажатие
@@ -173,6 +236,7 @@ class Manager:
         if method == "status":
             return {
                 "foreground": self.lifecycle.foreground,
+                "display": self.display_status(),
                 "audio": await audio.get_volume(),
                 "network": await self.network_status(),
             }
@@ -259,7 +323,13 @@ class Manager:
             return {"ok": True}
         if method == "ui.get":
             return self.config.get("ui", {})
+        if method == "display.set":
+            return await self.display_set(params.get("resolution"))
+        if method == "display.confirm":
+            return self.display_confirm()
         if method == "ui.set":
+            if params.get("key") == "resolution":
+                raise protocol.ProtocolError("bad_params", "разрешение меняется через display.set")
             try:
                 self.config.set_ui(str(params.get("key")), params.get("value"))
             except ValueError as exc:
@@ -351,6 +421,10 @@ class Manager:
         os.chmod(path, 0o600)
         log.info("TV Manager %s слушает %s, модулей: %d, отклонено: %d",
                  __version__, path, len(self.registry.apps), len(self.registry.errors))
+        try:
+            self._display_available = await asyncio.to_thread(display.available)
+        except Exception:
+            log.exception("не удалось прочитать режимы экрана")
         try:
             await self.lifecycle.fader.restore()
         except Exception:

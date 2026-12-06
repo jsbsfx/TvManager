@@ -1,5 +1,6 @@
 # Home TV — автозапуск Openbox (пользователь tv)
-xrandr --output DP-1 --mode 1920x1080 --rate 60 || xrandr --output DP-1 --mode 1920x1080 --rate 50
+# разрешение из настроек (ui.resolution), при ошибке — 1080p
+/opt/home-tv/bin/home-tv-display apply || xrandr --output DP-1 --mode 1920x1080 --rate 60
 xset s off -dpms s noblank
 xsetroot -solid "#0b0b10"
 unclutter --timeout 1 --jitter 10 &
