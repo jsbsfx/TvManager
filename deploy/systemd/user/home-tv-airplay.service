@@ -1,0 +1,16 @@
+[Unit]
+Description=Home TV — приёмник AirPlay (UxPlay)
+PartOf=home-tv-session.target
+After=home-tv-manager.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/opt/home-tv/bin/home-tv-airplay serve
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=home-tv-session.target

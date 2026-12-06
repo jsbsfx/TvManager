@@ -326,3 +326,52 @@ def test_unload_idle(tmp_path):
     assert asyncio.run(lc.unload_idle(now=120.0)) == ["idle"]
     assert lc.runtimes["music"].background_since == 120.0  # играет — отсчёт заново
     assert Lifecycle(emit).unload_after_s == 0 and asyncio.run(Lifecycle(emit).unload_idle()) == []
+
+
+def test_airplay_argv_and_pin(tmp_path):
+    from home_tv.airplay import build_argv, load_or_create_pin
+
+    pin_file = tmp_path / "cfg" / "airplay.pin"
+    pin = load_or_create_pin(pin_file)
+    assert len(pin) == 4 and pin.isdigit()
+    assert oct(pin_file.stat().st_mode & 0o777) == "0o600"
+    assert load_or_create_pin(pin_file) == pin  # стабилен между запусками
+    argv = build_argv({"name": "Home TV"}, pin, "/home/tv")
+    assert argv[:3] == ["uxplay", "-n", "Home TV"]
+    assert argv[argv.index("-pin") + 1] == pin and "-reg" in argv
+    assert argv[argv.index("-dacp") + 1] == "/home/tv/.uxplay.dacp"
+    assert "-pin" not in build_argv({}, None, "/h")
+    with pytest.raises(ValueError):
+        build_argv({"name": "x; rm -rf /"}, None, "/h")
+    with pytest.raises(ValueError):
+        build_argv({}, "12a4", "/h")
+
+
+def test_airplay_watcher(tmp_path, monkeypatch):
+    from home_tv.manager import airplay_watch
+
+    events = []
+
+    async def start():
+        events.append("start")
+
+    async def end():
+        events.append("end")
+    dacp = tmp_path / ".uxplay.dacp"
+    w = airplay_watch.AirPlayWatcher(start, end, dacp=dacp)
+    pids = {"value": set()}
+    monkeypatch.setattr(airplay_watch, "pids_by_cmdline", lambda _p: pids["value"])
+
+    async def no_windows():
+        return []
+    monkeypatch.setattr(airplay_watch.windows, "list_windows", no_windows)
+    asyncio.run(w.poll())
+    dacp.touch()
+    asyncio.run(w.poll())
+    assert events == []  # uxplay не запущен — файл не в счёт
+    pids["value"] = {12345}
+    asyncio.run(w.poll())
+    asyncio.run(w.poll())
+    dacp.unlink()
+    asyncio.run(w.poll())
+    assert events == ["start", "end"]

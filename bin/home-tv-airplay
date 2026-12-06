@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /opt/home-tv/venv/bin/python3 -m home_tv.airplay "$@"

@@ -17,6 +17,7 @@ from .. import __version__, protocol
 from ..config import Config
 from ..registry import Registry, is_installed
 from . import audio, power
+from .airplay_watch import AirPlayWatcher
 from .lifecycle import Lifecycle
 from .proc import run
 from .weather import Weather
@@ -41,6 +42,27 @@ class Manager:
         )
         self.weather = Weather(config, self.broadcast)
         self._power_key_at = 0.0
+        self.airplay = AirPlayWatcher(self._airplay_start, self._airplay_end)
+
+    async def _airplay_start(self) -> None:
+        await self.lifecycle.pause_foreground()
+        await self.broadcast("toast", {"message": "AirPlay: повтор экрана"})
+        await self.broadcast("airplay", {"active": True})
+
+    async def _airplay_end(self) -> None:
+        await self.broadcast("airplay", {"active": False})
+        if not self.lifecycle.foreground:
+            await self.lifecycle.show_launcher()
+
+    async def airplay_loop(self, interval: float = 2.0) -> None:
+        if not self.config.get("airplay.enabled", False):
+            return
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                await self.airplay.poll()
+            except Exception:
+                log.exception("ошибка наблюдения за AirPlay")
 
     # ---------- события ----------
     async def broadcast(self, name: str, data: dict) -> None:
@@ -222,6 +244,7 @@ class Manager:
                  __version__, path, len(self.registry.apps), len(self.registry.errors))
         asyncio.create_task(self.lifecycle.monitor())
         asyncio.create_task(self.weather.loop())
+        asyncio.create_task(self.airplay_loop())
         async with server:
             await server.serve_forever()
 

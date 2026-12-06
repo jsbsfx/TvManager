@@ -2,12 +2,12 @@
   "schema_version": 1,
   "id": "airplay",
   "name": "AirPlay",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "category": "system",
-  "kind": "service",
+  "kind": "app",
   "launch": {
     "argv": [
-      "home-tv-airplay-status"
+      "/opt/home-tv/bin/home-tv-airplay-status"
     ]
   },
   "adapter": "airplay",
@@ -23,14 +23,14 @@
   "tagline": "Повтор экрана iPhone, iPad и Mac",
   "window": {
     "wm_class": "home-tv-airplay",
-    "fullscreen": true
+    "fullscreen": true,
+    "process_match": "home_tv\\.airplay_status"
   },
   "healthcheck": {
     "binary": "uxplay"
   },
   "settings_schema": {},
   "install": {
-    "hint": "UxPlay",
-    "status": "not_installed"
+    "hint": "UxPlay (apt), служба home-tv-airplay.service"
   }
 }
