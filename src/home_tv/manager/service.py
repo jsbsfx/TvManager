@@ -82,7 +82,7 @@ class Manager:
 
     async def display_set(self, res) -> dict:
         if res not in display.MODES:
-            raise protocol.ProtocolError("bad_params", "resolution: 1080p, 1440p или 2160p")
+            raise protocol.ProtocolError("bad_params", "resolution: 720p, 1080p, 1440p или 2160p")
         if self._display_available is None:
             self._display_available = await asyncio.to_thread(display.available)
         if res not in self._display_available:

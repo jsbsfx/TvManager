@@ -361,7 +361,7 @@ Window {
             Column {
                 anchors.centerIn: parent; spacing: 24
                 Text { anchors.horizontalCenter: parent.horizontalCenter; color: theme.text; font.pixelSize: 48; font.weight: Font.Bold
-                       text: "Оставить " + ({ "1080p": "1080p", "1440p": "1440p", "2160p": "4K" }[resConfirm.d.resolution] || resConfirm.d.resolution) + "?" }
+                       text: "Оставить " + ({ "720p": "720p", "1080p": "1080p", "1440p": "1440p", "2160p": "4K" }[resConfirm.d.resolution] || resConfirm.d.resolution) + "?" }
                 Text { anchors.horizontalCenter: parent.horizontalCenter; color: theme.sub; font.pixelSize: 30
                        text: "OK — оставить · Назад — вернуть прежнее" }
                 Text { anchors.horizontalCenter: parent.horizontalCenter; color: theme.sub; font.pixelSize: 30

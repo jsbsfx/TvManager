@@ -43,7 +43,7 @@ FocusScope {
 
     // Разрешение: стрелками выбирается вариант, OK — применить (с подтверждением и откатом)
     readonly property var disp: tv.status.display || {}
-    readonly property var resLabels: ({ "1080p": "1080p (Full HD)", "1440p": "1440p (2K)", "2160p": "4K" })
+    readonly property var resLabels: ({ "720p": "720p (HD)", "1080p": "1080p (Full HD)", "1440p": "1440p (2K)", "2160p": "4K" })
     property string resChoice: ""
     function resCurrent() { return disp.resolution || "1080p" }
     function resValue() {
