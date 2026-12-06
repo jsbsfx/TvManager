@@ -114,13 +114,6 @@ Window {
             Row {
                 spacing: 14
                 Rectangle {
-                    visible: current.installed === false
-                    radius: 10; color: theme.chip
-                    width: hint1.implicitWidth + 28; height: 44
-                    Text { id: hint1; anchors.centerIn: parent; color: theme.text; font.pixelSize: 22
-                           text: "Не установлено" + (current.install_hint ? " · " + current.install_hint : "") }
-                }
-                Rectangle {
                     visible: current.state === "failed" && (current.error || "") !== ""
                     radius: 10; color: "#7f1d1d"
                     width: hint3.implicitWidth + 28; height: 44
