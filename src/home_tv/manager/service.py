@@ -237,6 +237,24 @@ class Manager:
             raise protocol.ProtocolError("not_found", "приложение не найдено")
         return self.registry.apps[app_id]
 
+    def _installed_set(self) -> frozenset[str]:
+        return frozenset(m.id for m in self.registry.apps.values() if is_installed(m))
+
+    async def _watch_installed(self, interval: float = 5.0) -> None:
+        """Установили/удалили приложение (в т.ч. в Android — метки появляются позже) —
+        лаунчер перечитывает список, иначе плитка так и остаётся «не установлено»."""
+        seen = self._installed_set()
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                now = self._installed_set()
+            except Exception:
+                log.exception("проверка установленных приложений")
+                continue
+            if now != seen:
+                seen = now
+                await self.broadcast("apps.changed", {})
+
     def apps_list(self) -> list[dict]:
         order = self.config.get("ui.order", [])
         hidden = self.config.get("ui.hidden", [])
@@ -495,6 +513,7 @@ class Manager:
         except Exception:
             log.exception("ошибка подхвата запущенных приложений")
         asyncio.create_task(self.lifecycle.monitor())
+        asyncio.create_task(self._watch_installed())
         self.back_hold.start()
         asyncio.create_task(self.weather.loop())
         asyncio.create_task(self.airplay_loop())

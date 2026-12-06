@@ -1,19 +1,11 @@
-// Мир страницы Lampa, до её загрузки: плагины Home TV в списке плагинов Lampa
-// (localStorage «plugins», формат Lampa). Добавляются один раз — если пользователь
-// выключит плагин в настройках Lampa, запись остаётся выключенной.
+// Мир страницы Lampa, до её загрузки: убирает из списка плагинов Lampa
+// (localStorage «plugins») плагины, которые Home TV ставил раньше и которые больше не нужны.
 (function () {
-  var WANT = [
-    { url: "http://nb557.surge.sh/online_mod.js", name: "Онлайн (online_mod)" }
-  ];
+  var REMOVE = ["http://nb557.surge.sh/online_mod.js"];
   try {
     var list = JSON.parse(localStorage.getItem("plugins") || "[]");
-    if (!Array.isArray(list)) list = [];
-    var have = {};
-    list.forEach(function (p) { if (p && p.url) have[p.url] = true; });
-    var changed = false;
-    WANT.forEach(function (w) {
-      if (!have[w.url]) { list.push({ author: "", url: w.url, name: w.name, status: 1 }); changed = true; }
-    });
-    if (changed) localStorage.setItem("plugins", JSON.stringify(list));
+    if (!Array.isArray(list)) return;
+    var kept = list.filter(function (p) { return !(p && REMOVE.indexOf(p.url) >= 0); });
+    if (kept.length !== list.length) localStorage.setItem("plugins", JSON.stringify(kept));
   } catch (e) { /* повреждённый список — Lampa разберётся сама */ }
 })();
