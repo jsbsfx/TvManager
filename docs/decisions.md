@@ -25,3 +25,11 @@
   PMS). Менеджер шлёт окну клавишу из `media.pause_key` (`ctrl+p` — во встроенной
   раскладке Plex это команда `pause`, не toggle) через XTEST. Проверено с пульта:
   Home → `playback state changed to: paused`.
+- **Остановка Flatpak-приложений**: PID окна (_NET_WM_PID) и MPRIS у Flatpak — из
+  namespace песочницы; на хосте это чужие процессы. Менеджер берёт хостовые PID только
+  из cgroup `app-flatpak-<id>-*.scope` своего пользователя и останавливает через
+  `flatpak kill`. (Ошибка найдена при остановке Plex: попытка kill PID 5 → EPERM.)
+- **VA-API в Plex HTPC**: `/app/bin/Plex` жёстко задаёт `LIBVA_DRIVERS_PATH=/app/lib/dri`
+  (драйвера там нет → программное декодирование). install.sh создаёт копию скрипта
+  с путём к iHD из расширения VAAPI.Intel, манифест запускает её через `--command`.
+  Проверка на воспроизведении — после перезапуска Plex.

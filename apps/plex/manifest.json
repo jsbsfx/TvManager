@@ -9,6 +9,8 @@
     "argv": [
       "flatpak",
       "run",
+      "--command",
+      "~/.var/app/tv.plex.PlexHTPC/home-tv/Plex",
       "tv.plex.PlexHTPC"
     ]
   },

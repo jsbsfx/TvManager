@@ -261,3 +261,12 @@ def test_pause_key_validation(tmp_path):
     for bad in ("ctrl+p; rm -rf /", "--window 1", "a b"):
         with pytest.raises(ManifestError, match="pause_key"):
             parse_manifest(good(media={"pause_key": bad}), tmp_path / "demo")
+
+
+def test_flatpak_pid_helpers():
+    from home_tv.manager.proc import flatpak_app_id, pid_owned
+    assert flatpak_app_id(["flatpak", "run", "--branch=stable", "tv.plex.PlexHTPC", "--x"]) == "tv.plex.PlexHTPC"
+    assert flatpak_app_id(["flatpak", "run", "--command", "~/x/Plex", "tv.plex.PlexHTPC"]) == "tv.plex.PlexHTPC"
+    assert flatpak_app_id(["/snap/bin/plex-htpc"]) is None
+    assert pid_owned(os.getpid())
+    assert not pid_owned(1) or os.getuid() == 0  # init — чужой процесс

@@ -153,4 +153,22 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
   log "Приложения: Plex HTPC и YouTube (VacuumTube) из Flathub"
   sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
   sudo flatpak install -y --noninteractive flathub tv.plex.PlexHTPC rocks.shy.VacuumTube
+  # Plex HTPC: аппаратное декодирование (VA-API). Скрипт /app/bin/Plex жёстко задаёт
+  # LIBVA_DRIVERS_PATH=/app/lib/dri, где драйвера нет. Делаем копию скрипта с путём к
+  # iHD из расширения org.freedesktop.Platform.VAAPI.Intel; манифест запускает её через
+  # --command. Копия пересоздаётся при каждой установке (следует за обновлениями Plex).
+  VA_DIR=/usr/lib/x86_64-linux-gnu/dri/intel-vaapi-driver
+  PLEX_WRAP="$TV_HOME/.var/app/tv.plex.PlexHTPC/home-tv/Plex"
+  PLEX_ORIG=/var/lib/flatpak/app/tv.plex.PlexHTPC/current/active/files/bin/Plex
+  if grep -q '^export LIBVA_DRIVERS_PATH=' "$PLEX_ORIG" && grep -q '^BASE_DIR=' "$PLEX_ORIG"; then
+    sudo -u "$TV_USER" mkdir -p "$(dirname "$PLEX_WRAP")"
+    sed -e "s|^BASE_DIR=.*|BASE_DIR=/app|" \
+        -e "s|^export LIBVA_DRIVERS_PATH=.*|export LIBVA_DRIVERS_PATH=$VA_DIR\nexport LIBVA_DRIVER_NAME=iHD|" \
+        "$PLEX_ORIG" | sudo -u "$TV_USER" tee "$PLEX_WRAP" >/dev/null
+    sudo chmod 0755 "$PLEX_WRAP"
+    log "Plex: VA-API через $PLEX_WRAP"
+  else
+    log "ВНИМАНИЕ: скрипт Plex изменился — аппаратное декодирование не настроено, проверьте $PLEX_ORIG"
+  fi
+  as_tv flatpak override --user --reset tv.plex.PlexHTPC  # убрать прежние переопределения env
 fi

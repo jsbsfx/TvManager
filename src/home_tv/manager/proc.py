@@ -60,3 +60,46 @@ def pid_alive(pid: int) -> bool:
     except PermissionError:
         return True
     return True
+
+
+def pid_owned(pid: int) -> bool:
+    """Процесс существует и принадлежит текущему пользователю (чужие PID не трогаем)."""
+    try:
+        return os.stat(f"/proc/{pid}").st_uid == os.getuid()
+    except OSError:
+        return False
+
+
+FLATPAK_VALUE_OPTS = {"--command", "--branch", "--arch", "--runtime", "--runtime-version", "--cwd"}
+
+
+def flatpak_app_id(argv: list[str]) -> str | None:
+    """ID приложения для argv вида ["flatpak", "run", "--opt", "org.App", ...]."""
+    if not argv or os.path.basename(argv[0]) != "flatpak" or "run" not in argv:
+        return None
+    args = iter(argv[argv.index("run") + 1:])
+    for arg in args:
+        if arg in FLATPAK_VALUE_OPTS:
+            next(args, None)  # значение опции, а не ID приложения
+        elif not arg.startswith("-"):
+            return arg
+    return None
+
+
+def flatpak_pids(app_id: str) -> set[int]:
+    """Хостовые PID процессов Flatpak-приложения — по cgroup app-flatpak-<id>-<n>.scope.
+
+    PID из _NET_WM_PID/MPRIS у Flatpak — из PID-namespace песочницы и на хосте
+    указывают на посторонние процессы, поэтому использовать их нельзя.
+    """
+    marker = f"/app-flatpak-{app_id}-"
+    found = set()
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            if marker in (entry / "cgroup").read_text() and pid_owned(int(entry.name)):
+                found.add(int(entry.name))
+        except OSError:
+            continue
+    return found

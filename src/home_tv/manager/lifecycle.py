@@ -18,7 +18,8 @@ from typing import Awaitable, Callable
 from ..manifest import Manifest
 from . import audio, windows
 from .adapters import get_adapter
-from .proc import descendants, pid_alive
+from .proc import run
+from .proc import descendants, flatpak_app_id, flatpak_pids, pid_alive, pid_owned
 
 log = logging.getLogger(__name__)
 
@@ -47,11 +48,17 @@ class AppRuntime:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     known_pids: set[int] = field(default_factory=set)
 
+    @property
+    def flatpak_id(self) -> str | None:
+        return flatpak_app_id(self.manifest.launch)
+
     def all_pids(self) -> set[int]:
         pids = set(self.known_pids)
         if self.pid and pid_alive(self.pid):
             pids |= descendants(self.pid)
-        self.known_pids = {p for p in pids if pid_alive(p)}
+        if self.flatpak_id:
+            pids |= flatpak_pids(self.flatpak_id)
+        self.known_pids = {p for p in pids if pid_owned(p)}
         return self.known_pids
 
     def public(self) -> dict:
@@ -98,7 +105,9 @@ class Lifecycle:
             existing = await self._find_window(rt)
             if existing:
                 rt.window_id = existing.wid
-                rt.known_pids.add(existing.pid)
+                # PID окна из Flatpak — из namespace песочницы, на хосте он чужой
+                if not rt.flatpak_id and pid_owned(existing.pid):
+                    rt.known_pids.add(existing.pid)
                 await self.bring_to_front(rt)
                 return {"status": "focused"}
             await self.pause_foreground()
@@ -255,14 +264,17 @@ class Lifecycle:
         deadline = time.monotonic() + self.stop_timeout
         while time.monotonic() < deadline and any(pid_alive(p) for p in pids):
             await asyncio.sleep(0.3)
+        if rt.flatpak_id and any(pid_alive(p) for p in pids):
+            await run(["flatpak", "kill", rt.flatpak_id], timeout=10)
+            await asyncio.sleep(1.0)
         for sig in (signal.SIGTERM, signal.SIGKILL):
-            alive = [p for p in pids if pid_alive(p)]
+            alive = [p for p in pids if pid_alive(p) and pid_owned(p)]
             if not alive:
                 break
             for p in alive:
                 try:
                     os.kill(p, sig)
-                except ProcessLookupError:
+                except (ProcessLookupError, PermissionError):
                     pass
             await asyncio.sleep(2.0)
         if self.foreground == manifest.id:
