@@ -21,6 +21,8 @@ from .adapters import get_adapter
 from .proc import run
 from .proc import descendants, flatpak_app_id, flatpak_pids, pid_alive, pid_owned, pids_by_cmdline
 
+ANDROID_SERVICE = "home-tv-android.service"  # общий Android (окно cage) всех Android-плиток
+
 log = logging.getLogger(__name__)
 
 
@@ -119,6 +121,18 @@ class Lifecycle:
         rt.state = state
         rt.last_error = error
         await self.emit("app.state", rt.public())
+        if rt.shared_window and state in (State.STOPPED, State.FAILED):
+            asyncio.ensure_future(self._android_off_if_idle())
+
+    async def _android_off_if_idle(self, grace_s: float = 3.0) -> None:
+        """Закрыли последнее Android-приложение (удержанием «Назад» или вышли «Назад») —
+        выключаем Android целиком: в фоне не висит, в окне не остаётся застывший кадр.
+        Пауза — на случай переключения на другую Android-плитку."""
+        await asyncio.sleep(grace_s)
+        if self._shared_open():
+            return
+        log.info("Android-приложений не осталось — выключаю Android")
+        await run(["systemctl", "--user", "stop", ANDROID_SERVICE], timeout=30)
 
     # ---------- запуск ----------
     async def launch(self, manifest: Manifest) -> dict:
@@ -371,6 +385,11 @@ class Lifecycle:
         rt.known_pids = set()
         await self._set(rt, State.STOPPED)
         return {"status": "stopped"}
+
+    def _shared_open(self) -> bool:
+        return any(r.shared_window and r.state not in (State.STOPPED, State.FAILED)
+                   and (r.all_pids() or r.lock.locked())
+                   for r in self.runtimes.values())
 
     def open_apps(self) -> list[str]:
         return [rt.manifest.id for rt in self.runtimes.values()
