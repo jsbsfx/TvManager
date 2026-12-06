@@ -156,9 +156,14 @@ log "Готово. Диагностика: home-tv-doctor"
 # Plex HTPC: официальный snap от Plex, Inc. (на Flathub — более старая сборка на runtime 23.08).
 # YouTube: VacuumTube и Red с Flathub (сравнение клиентов — docs/research.md).
 if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
-  log "Приложения: Plex HTPC и YouTube (VacuumTube) из Flathub"
+  log "Приложения из Flathub: Plex HTPC, YouTube (VacuumTube), Chromium (Lampa)"
   sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-  sudo flatpak install -y --noninteractive flathub tv.plex.PlexHTPC rocks.shy.VacuumTube
+  sudo flatpak install -y --noninteractive flathub tv.plex.PlexHTPC rocks.shy.VacuumTube org.chromium.Chromium
+  # Chromium (киоск веб-приложений): политики через расширение Flatpak
+  # org.chromium.Chromium.Policy. HttpsOnlyMode=disallowed — Lampa открывается по HTTP
+  # (TLS к lampa.mx у провайдера обрывается), иначе Chromium показывает предупреждение.
+  install_file "$REPO/deploy/chromium/home-tv.json" \
+    /var/lib/flatpak/extension/org.chromium.Chromium.Policy.home-tv/x86_64/1/policies/managed/home-tv.json 0644
   # Plex HTPC: аппаратное декодирование (VA-API). Скрипт /app/bin/Plex жёстко задаёт
   # LIBVA_DRIVERS_PATH=/app/lib/dri, где драйвера нет. Делаем копию скрипта с путём к
   # iHD из расширения org.freedesktop.Platform.VAAPI.Intel; манифест запускает её через

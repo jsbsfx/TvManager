@@ -19,7 +19,7 @@ from ..manifest import Manifest
 from . import audio, windows
 from .adapters import get_adapter
 from .proc import run
-from .proc import descendants, flatpak_app_id, flatpak_pids, pid_alive, pid_owned
+from .proc import descendants, flatpak_app_id, flatpak_pids, pid_alive, pid_owned, pids_by_cmdline
 
 log = logging.getLogger(__name__)
 
@@ -58,6 +58,8 @@ class AppRuntime:
             pids |= descendants(self.pid)
         if self.flatpak_id:
             pids |= flatpak_pids(self.flatpak_id)
+        if self.manifest.process_match:
+            pids |= pids_by_cmdline(self.manifest.process_match)
         self.known_pids = {p for p in pids if pid_owned(p)}
         return self.known_pids
 
@@ -267,6 +269,9 @@ class Lifecycle:
         rt = self.runtime(manifest)
         rt.user_stopped = True
         pids = rt.all_pids()
+        if not rt.window_id:
+            win = await self._find_window(rt)
+            rt.window_id = win.wid if win else None
         if rt.window_id:
             await windows.close(rt.window_id)
         deadline = time.monotonic() + self.stop_timeout

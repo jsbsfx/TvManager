@@ -7,11 +7,11 @@
   "kind": "app",
   "launch": {
     "argv": [
-      "home-tv-chromium-app",
+      "/opt/home-tv/bin/home-tv-chromium-app",
       "lampa"
     ]
   },
-  "adapter": "chromium",
+  "adapter": "mpris",
   "capabilities": [
     "pause",
     "status",
@@ -27,14 +27,20 @@
   "tagline": "Каталог Lampa с вашим TorrServer",
   "window": {
     "wm_class": "home-tv-lampa",
-    "fullscreen": true
+    "fullscreen": true,
+    "timeout_s": 45,
+    "process_match": "--class=home-tv-lampa( |$)"
   },
   "healthcheck": {
     "binary": "/opt/home-tv/bin/home-tv-chromium-app"
   },
   "settings_schema": {},
   "install": {
-    "hint": "нужен Chromium",
-    "status": "not_installed"
+    "hint": "flatpak org.chromium.Chromium (Flathub)",
+    "status": "installed",
+    "source": "Chromium (Flathub) в режиме киоска, профиль home-tv-profiles/lampa"
+  },
+  "media": {
+    "match": "^Chromium$|org\\.chromium\\.Chromium"
   }
 }

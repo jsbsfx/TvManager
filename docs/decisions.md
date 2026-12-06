@@ -33,3 +33,22 @@
   (драйвера там нет → программное декодирование). install.sh создаёт копию скрипта
   с путём к iHD из расширения VAAPI.Intel, манифест запускает её через `--command`.
   Проверка на воспроизведении — после перезапуска Plex.
+
+## 2026-12-06: Lampa
+
+- **Клиент**: веб-приложение Lampa в Chromium (Flatpak `org.chromium.Chromium` 158,
+  Flathub) в режиме киоска, отдельный профиль `~/.var/app/org.chromium.Chromium/home-tv-profiles/lampa`,
+  WM_CLASS `home-tv-lampa`. Обёртка `bin/home-tv-chromium-app <id>` берёт URL из `[<id>] url`
+  и проверяет схему (только http/https). Sandbox Chromium не отключается.
+- **HTTP вместо HTTPS**: TLS к lampa.mx у провайдера обрывается (handshake failure на
+  Cloudflare), по HTTP приложение отдаётся целиком. Заодно нет mixed content с TorrServer
+  (`http://192.168.1.100:8090`, MatriX.145.1). Предупреждение HTTPS-First отключено политикой
+  `HttpsOnlyMode=disallowed` (расширение Flatpak `org.chromium.Chromium.Policy.home-tv`,
+  файл `deploy/chromium/home-tv.json`) — она действует только на Chromium этого NUC.
+- **Внешний MPV**: в браузерной версии Lampa запуск внешнего плеера не предусмотрен (это
+  возможности Android/desktop-сборок); используется встроенный HTML5-плеер. Bridge к MPV
+  не делался, чтобы не выдумывать API Lampa.
+- **Процессы**: окно Chromium в Flatpak сообщает PID песочницы; менеджер находит процессы
+  по командной строке (`window.process_match`: `--class=home-tv-lampa`).
+- Не проверено: воспроизведение через TorrServer, VA-API в Chromium, пауза по Home (MPRIS
+  Chromium) — нужны настройка TorrServer в Lampa и тестовый просмотр.

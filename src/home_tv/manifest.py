@@ -46,6 +46,7 @@ class Manifest:
     install: dict[str, Any]
     directory: Path
     media_match: str = ""  # regex: MPRIS Identity/DesktopEntry/имя шины и PipeWire app_id/application.name
+    process_match: str = ""  # regex по /proc/<pid>/cmdline своих процессов (обёртки, Flatpak)
     pause_key: str = ""  # клавиша явной паузы (не toggle) в синтаксисе xdotool, напр. "ctrl+p"
     unknown_capabilities: list[str] = field(default_factory=list)
 
@@ -158,6 +159,14 @@ def parse_manifest(data: Any, directory: Path) -> Manifest:
             re.compile(media_match)
         except re.error:
             raise ManifestError("media.match: некорректное регулярное выражение") from None
+    process_match = window.get("process_match", "")
+    if not isinstance(process_match, str) or len(process_match) > 200:
+        raise ManifestError("window.process_match: строка до 200 символов")
+    if process_match:
+        try:
+            re.compile(process_match)
+        except re.error:
+            raise ManifestError("window.process_match: некорректное регулярное выражение") from None
     pause_key = media.get("pause_key", "")
     if not isinstance(pause_key, str) or (pause_key and not PAUSE_KEY_RE.match(pause_key)):
         raise ManifestError("media.pause_key: клавиша вида ctrl+p")
@@ -168,7 +177,7 @@ def parse_manifest(data: Any, directory: Path) -> Manifest:
         adapter=adapter, capabilities=known, input_profile=input_profile, icon=icon, colors=colors,
         tagline=tagline, window=window, healthcheck=healthcheck, settings_schema=settings_schema,
         install=install, directory=directory, unknown_capabilities=unknown, media_match=media_match,
-        pause_key=pause_key,
+        pause_key=pause_key, process_match=process_match,
     )
 
 

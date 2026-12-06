@@ -275,3 +275,29 @@ def test_flatpak_pid_helpers():
     assert expand_arg("~/y") == f"{home}/y" and expand_arg("a=~b") == "a=~b"
     assert pid_owned(os.getpid())
     assert not pid_owned(1) or os.getuid() == 0  # init — чужой процесс
+
+
+def test_chromium_app_argv():
+    from home_tv.chromium_app import build_argv, validate_url
+    argv = build_argv("lampa", "http://lampa.mx", "/home/tv")
+    assert argv[:3] == ["flatpak", "run", "org.chromium.Chromium"]
+    assert "--class=home-tv-lampa" in argv and "--app=http://lampa.mx" in argv
+    assert not any("no-sandbox" in a for a in argv)
+    for bad in ("javascript:alert(1)", "file:///etc/passwd", "http://x y", "lampa.mx"):
+        with pytest.raises(ValueError):
+            validate_url(bad)
+    with pytest.raises(ValueError):
+        build_argv("../x", "http://lampa.mx", "/home/tv")
+
+
+def test_pids_by_cmdline():
+    import subprocess
+    from home_tv.manager.proc import pids_by_cmdline
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)", "--class=home-tv-probe"])
+    try:
+        assert p.pid in pids_by_cmdline(r"--class=home-tv-probe( |$)")
+        assert p.pid not in pids_by_cmdline(r"--class=home-tv-other")
+    finally:
+        p.kill()
+    with pytest.raises(ManifestError, match="process_match"):
+        parse_manifest(good(window={"process_match": "(["}), Path("/tmp/demo"))

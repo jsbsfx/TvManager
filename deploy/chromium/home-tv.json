@@ -1,0 +1,13 @@
+{
+  "HttpsOnlyMode": "disallowed",
+  "HttpsUpgradesEnabled": false,
+  "TranslateEnabled": false,
+  "PasswordManagerEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "BrowserSignin": 0,
+  "SyncDisabled": true,
+  "MetricsReportingEnabled": false,
+  "DefaultBrowserSettingEnabled": false,
+  "PromotionsEnabled": false,
+  "AutoplayAllowed": true
+}

@@ -103,3 +103,21 @@ def flatpak_pids(app_id: str) -> set[int]:
         except OSError:
             continue
     return found
+
+
+def pids_by_cmdline(pattern: str) -> set[int]:
+    """PID своих процессов, у которых командная строка совпадает с regex."""
+    import re
+    rx = re.compile(pattern)
+    found = set()
+    me = os.getpid()
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit() or int(entry.name) == me:
+            continue
+        try:
+            cmd = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
+        except OSError:
+            continue
+        if cmd and rx.search(cmd) and pid_owned(int(entry.name)):
+            found.add(int(entry.name))
+    return found

@@ -11,7 +11,9 @@ max_quality = "1080p"
 # токен для ряда «Продолжить просмотр» хранится в secrets.toml: plex_token = "..."
 
 [lampa]
-url = "https://lampa.mx"
+# HTTP: TLS к lampa.mx у провайдера обрывается (handshake failure), а приложение
+# по HTTP отдаётся целиком; заодно нет mixed content с TorrServer по HTTP.
+url = "http://lampa.mx"
 torrserver_url = "http://192.168.1.100:8090"
 
 [kodi]
