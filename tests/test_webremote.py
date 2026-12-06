@@ -156,6 +156,16 @@ def test_handle_command_validation():
         run(webapp.handle_command(remote, {"cmd": "text", "text": "x" * 300}))
     run(webapp.handle_command(remote, {"cmd": "launch", "id": "kodi"}))
     assert remote.ipc.calls[-1][0] == "app.launch"
+    # тачпад
+    for bad in ({"cmd": "move", "dx": 1000, "dy": 0}, {"cmd": "move", "dx": "1", "dy": 0},
+                {"cmd": "click", "button": "middle"}, {"cmd": "scroll", "dy": 0}):
+        with pytest.raises(ValueError):
+            run(webapp.handle_command(remote, bad))
+    run(webapp.handle_command(remote, {"cmd": "move", "dx": 5, "dy": -3}))
+    run(webapp.handle_command(remote, {"cmd": "click", "button": "right"}))
+    run(webapp.handle_command(remote, {"cmd": "scroll", "dy": -2}))
+    assert remote.ipc.calls[-3:] == [("input.pointer", {"dx": 5, "dy": -3}), ("input.click", {"button": "right"}),
+                                     ("input.scroll", {"dy": -2})]
 
 
 def test_icon_png_and_qr():

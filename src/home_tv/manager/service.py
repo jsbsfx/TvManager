@@ -20,6 +20,7 @@ from . import audio, inputs, power, windows
 from .adapters import get_adapter
 from .airplay_watch import AirPlayWatcher
 from .fade import Fader
+from .pointer import Pointer
 from .lifecycle import Lifecycle
 from .proc import run
 from .weather import Weather
@@ -47,6 +48,7 @@ class Manager:
         self.lifecycle.fader = Fader(lambda: self.config.get("ui.window_fade", True) is not False
                                      and self.config.get("ui.animations", "full") != "off")
         self.weather = Weather(config, self.broadcast)
+        self.pointer = Pointer()
         self._display_pending: dict | None = None
         self._display_available: list[str] | None = None
         self._power_key_at = 0.0
@@ -322,6 +324,17 @@ class Manager:
                 return {"ok": await inputs.key(str(name))}
             except ValueError as exc:
                 raise protocol.ProtocolError("bad_params", str(exc)) from None
+        if method in ("input.pointer", "input.click", "input.scroll"):
+            try:
+                if method == "input.pointer":
+                    await self.pointer.move(params.get("dx"), params.get("dy"))
+                elif method == "input.click":
+                    await self.pointer.click(params.get("button", "left"))
+                else:
+                    await self.pointer.scroll(params.get("dy"))
+            except ValueError as exc:
+                raise protocol.ProtocolError("bad_params", str(exc)) from None
+            return {"ok": True}
         if method == "input.text":
             try:
                 return {"ok": await inputs.type_text(params.get("text"))}

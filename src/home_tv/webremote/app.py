@@ -292,11 +292,22 @@ def create_app(remote: Remote, tls_dir: Path | None, icons_dir: Path) -> FastAPI
             return
         remote.clients.add(ws)
         limiter = auth.RateLimiter(rate=25, burst=40)
+        move_limiter = auth.RateLimiter(rate=60, burst=60)  # тачпад шлёт движение ~30 раз в секунду
         try:
             await ws.send_text(json.dumps({"type": "state", **remote.state, "manager": remote.ipc.connected},
                                           ensure_ascii=False))
             while True:
                 raw = await ws.receive_text()
+                if len(raw) <= MAX_WS_MSG and raw.startswith('{"cmd":"move"'):
+                    if remote.devices.check(ws.cookies.get(COOKIE)) is None:
+                        await ws.close(code=4401)
+                        return
+                    if move_limiter.allow("m"):  # движение курсора: без ответа, лишнее отбрасываем
+                        try:
+                            await handle_command(remote, json.loads(raw))
+                        except Exception:  # noqa: BLE001
+                            pass
+                    continue
                 if len(raw) > MAX_WS_MSG or not limiter.allow("c"):
                     await ws.send_text('{"type":"error","message":"слишком часто или слишком длинно"}')
                     continue
@@ -352,6 +363,25 @@ async def handle_command(remote: Remote, msg: Any) -> dict | None:
         if not isinstance(app_id, str) or not any(a["id"] == app_id for a in remote.state["apps"]):
             raise ValueError("неизвестное приложение")
         await remote.ipc.call("app.launch", {"id": app_id}, timeout=120)
+        return None
+    if cmd == "move":
+        dx, dy = msg.get("dx"), msg.get("dy")
+        for v in (dx, dy):
+            if not isinstance(v, int) or isinstance(v, bool) or abs(v) > 400:
+                raise ValueError("смещение: целое до ±400")
+        await remote.ipc.call("input.pointer", {"dx": dx, "dy": dy})
+        return None
+    if cmd == "click":
+        button = msg.get("button", "left")
+        if button not in ("left", "right"):
+            raise ValueError("кнопка: left или right")
+        await remote.ipc.call("input.click", {"button": button})
+        return None
+    if cmd == "scroll":
+        dy = msg.get("dy")
+        if not isinstance(dy, int) or isinstance(dy, bool) or dy == 0 or abs(dy) > 10:
+            raise ValueError("прокрутка: целое от 1 до ±10")
+        await remote.ipc.call("input.scroll", {"dy": dy})
         return None
     if cmd == "sleep":
         if msg.get("confirm") is not True:

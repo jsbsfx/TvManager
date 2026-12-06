@@ -18,7 +18,7 @@
   }
 
   // ---------- экраны ----------
-  const VIEWS = { pair: "pair", remote: "remote", apps: "appsView", settings: "settingsView" };
+  const VIEWS = { pair: "pair", remote: "remote", touch: "touchView", apps: "appsView", settings: "settingsView" };
   function show(which) {
     for (const [k, id] of Object.entries(VIEWS)) $(id).hidden = k !== which;
     $("btnMenu").hidden = which === "pair";
@@ -135,7 +135,7 @@
   }
   function applyHaptic() { document.querySelectorAll(".hsw").forEach((x) => (x.disabled = !hapticOn)); }
   function haptic() { if (hapticOn && navigator.vibrate) navigator.vibrate(10); }   // Android
-  document.querySelectorAll("#remote [data-key], #remote [data-vol], #btnMute").forEach(makeTap);
+  document.querySelectorAll("#remote [data-key], #remote [data-vol], #btnMute, #touchView [data-key], #btnClickL, #btnClickR").forEach(makeTap);
   $("optHaptic").checked = hapticOn;
   $("optHaptic").addEventListener("change", () => {
     hapticOn = $("optHaptic").checked; localStorage.setItem("haptic", hapticOn ? "1" : "0"); applyHaptic(); haptic();
@@ -175,6 +175,55 @@
       send({ cmd: "key", key: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up") });
     }, { passive: true });
   })();
+
+  // ---------- тачпад ----------
+  // Движение копится и уходит не чаще ~30 раз в секунду; ускорение — как у трекпада:
+  // медленно — точно, быстро — далеко. Касание без движения — клик, двумя пальцами — прокрутка.
+  (() => {
+    const tp = $("touchpad");
+    let lx = 0, ly = 0, ax = 0, ay = 0, sx = 0, sy = 0, t0 = 0, dist = 0, fingers = 0, maxFingers = 0, sAcc = 0, timer = 0;
+    const flush = () => {
+      timer = 0;
+      const dx = Math.max(-400, Math.min(400, Math.round(ax))), dy = Math.max(-400, Math.min(400, Math.round(ay)));
+      ax -= dx; ay -= dy;
+      if (dx || dy) send({ cmd: "move", dx, dy });
+    };
+    const center = (e) => {
+      let x = 0, y = 0; for (const t of e.touches) { x += t.clientX; y += t.clientY; }
+      return [x / e.touches.length, y / e.touches.length];
+    };
+    tp.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      fingers = e.touches.length; maxFingers = Math.max(maxFingers, fingers);
+      if (fingers === 1 && e.changedTouches.length === e.touches.length) { t0 = Date.now(); dist = 0; maxFingers = 1; }
+      [lx, ly] = center(e); [sx, sy] = [lx, ly]; sAcc = 0;
+      tp.classList.add("active");
+    }, { passive: false });
+    tp.addEventListener("touchmove", (e) => {
+      e.preventDefault();
+      if (e.touches.length !== fingers) { fingers = e.touches.length; [lx, ly] = center(e); return; }
+      const [x, y] = center(e), dx = x - lx, dy = y - ly; lx = x; ly = y;
+      dist += Math.hypot(dx, dy);
+      if (fingers >= 2) {               // прокрутка: шаг колёсика на каждые ~28 px
+        sAcc += dy;
+        while (Math.abs(sAcc) >= 28) { const s = sAcc > 0 ? -1 : 1; send({ cmd: "scroll", dy: s }); sAcc += s * 28; }
+        return;
+      }
+      const v = Math.hypot(dx, dy), k = 1.6 + Math.min(v, 40) * 0.09;   // ускорение
+      ax += dx * k; ay += dy * k;
+      if (!timer) timer = setTimeout(flush, 33);
+    }, { passive: false });
+    tp.addEventListener("touchend", (e) => {
+      e.preventDefault();
+      if (e.touches.length) { fingers = e.touches.length; [lx, ly] = center(e); return; }
+      tp.classList.remove("active");
+      if (dist < 12 && Date.now() - t0 < 300) { haptic(); send({ cmd: "click", button: maxFingers >= 2 ? "right" : "left" }); }
+      fingers = 0; maxFingers = 0;
+    }, { passive: false });
+    tp.addEventListener("touchcancel", () => { tp.classList.remove("active"); fingers = 0; maxFingers = 0; });
+  })();
+  bindPress($("btnClickL"), () => send({ cmd: "click", button: "left" }), false);
+  bindPress($("btnClickR"), () => send({ cmd: "click", button: "right" }), false);
 
   // ---------- текст ----------
   $("textForm").addEventListener("submit", (ev) => {

@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "retroarch",
-  "name": "Ретроигры",
+  "name": "RetroArch",
   "version": "0.1.0",
   "category": "games",
   "kind": "app",
@@ -21,8 +21,8 @@
   "input_profile": "remote+gamepad",
   "icon": "icon.svg",
   "colors": [
-    "#b91c1c",
-    "#1f1f2e"
+    "#3a3a3c",
+    "#1c1c1e"
   ],
   "tagline": "RetroArch: ваша библиотека классических игр",
   "window": {

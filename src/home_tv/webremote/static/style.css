@@ -67,6 +67,14 @@ h1 { font-size: 28px; margin: 24px 0 8px; } h2 { font-size: 20px; margin: 28px 0
 .app.fg span { color: var(--text); font-weight: 600; }
 .app span { max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* тачпад */
+.touchpad { height: min(58vh, 460px); margin: 10px 0 12px; border-radius: 22px; background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--ring); display: grid; place-items: center; text-align: center;
+  color: var(--sub); font-size: 14px; touch-action: none; }
+.touchpad.active { background: var(--card2); }
+.clicks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.clicks .pill { width: 100%; font-size: 17px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+
 .devices { list-style: none; padding: 0; margin: 0; }
 .devices li { display: flex; justify-content: space-between; align-items: center; background: var(--card); border-radius: 12px; padding: 10px 14px; margin: 6px 0; }
 .devices small { color: var(--sub); display: block; }
