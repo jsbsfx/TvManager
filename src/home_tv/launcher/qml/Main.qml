@@ -121,6 +121,7 @@ Window {
         width: parent.width - 192; height: win.gridTop - 80
 
         Column {
+            id: shelfColumn
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 40
@@ -130,18 +131,6 @@ Window {
                 color: theme.text
                 font.pixelSize: 84; font.weight: Font.Bold
             }
-            Text {
-                id: launchingText
-                visible: win.launchingId !== "" && win.launchingId === current.id
-                text: "Запускается…"
-                color: theme.sub
-                font.pixelSize: 30
-                SequentialAnimation on opacity {
-                    running: launchingText.visible; loops: Animation.Infinite
-                    NumberAnimation { to: 0.35; duration: 700; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 1.0; duration: 700; easing.type: Easing.InOutSine }
-                }
-            }
             Row {
                 spacing: 14
                 Rectangle {
@@ -150,6 +139,22 @@ Window {
                     width: hint3.implicitWidth + 28; height: 44
                     Text { id: hint3; anchors.centerIn: parent; color: "white"; font.pixelSize: 22; text: current.error || "" }
                 }
+            }
+        }
+        // «Запускается…» — вне колонки, чтобы название не сдвигалось
+        Text {
+            id: launchingText
+            anchors.left: shelfColumn.left
+            anchors.top: shelfColumn.bottom
+            anchors.topMargin: -6
+            visible: win.launchingId !== "" && win.launchingId === current.id
+            text: "Запускается…"
+            color: theme.sub
+            font.pixelSize: 30
+            SequentialAnimation on opacity {
+                running: launchingText.visible; loops: Animation.Infinite
+                NumberAnimation { to: 0.35; duration: 700; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 1.0; duration: 700; easing.type: Easing.InOutSine }
             }
         }
     }
