@@ -207,6 +207,10 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
     # «Назад» пульта (Escape) — настоящая BACK в Android-приложениях
     sudo install -D -m 0644 "$REPO/deploy/waydroid/Vendor_0001_Product_0001.kl" \
       /var/lib/waydroid/overlay/system/usr/keylayout/Vendor_0001_Product_0001.kl
+    # без верхней панели Android (часы/значки): статический оверлей ресурсов,
+    # исходники deploy/waydroid/nostatusbar, сборка scripts/build-waydroid-overlay.sh
+    sudo install -D -m 0644 "$REPO/deploy/waydroid/HomeTvNoStatusBar.apk" \
+      /var/lib/waydroid/overlay/system/product/overlay/HomeTvNoStatusBar/HomeTvNoStatusBar.apk
     sudo systemctl enable --now waydroid-container
     # все разрешения Android-приложениям — после каждой установки/обновления
     install_file "$REPO/deploy/systemd/system/home-tv-waydroid-grant.service" \

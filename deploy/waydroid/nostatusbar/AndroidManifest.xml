@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Home TV: статический оверлей ресурсов Android (Waydroid) — высота верхней системной
      панели 0: на ТВ часы/значки Android не нужны, приложения получают весь экран.
-     Собирается scripts/build-waydroid-overlay.sh, ставится в /product/overlay оверлеем Waydroid. -->
+     Собирается scripts/build-waydroid-overlay.sh, ставится в /system/product/overlay оверлеем Waydroid (install.sh).
+     status_bar_height_default тоже 0: по нему Android 13 считает высоту панели. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="ru.hometv.overlay.nostatusbar"
     android:versionCode="1"
