@@ -26,7 +26,19 @@ bring() { waydroid app launch "$PKG" >/dev/null 2>&1; }
 nap() { sleep "$1" & wait $!; }   # sleep, прерываемый сигналами (trap срабатывает сразу)
 
 trap 'bring' USR1
-trap 'waydroid app launch "$HOME_PKG" >/dev/null 2>&1; exit 0' TERM INT
+# USR2 — менеджер закрывает приложение (долгое «Назад», «Закрыть все»): заявка root-службе
+# home-tv-waydroid-stop на am force-stop и домашний экран Android.
+# TERM/INT (перезапуск менеджера, выключение) — просто выходим, Android не трогаем.
+STOPQ="$STATE/android-stop"
+close_app() {
+    if [ "$PKG" != "$HOME_PKG" ]; then
+        mkdir -p "$STOPQ" && : > "$STOPQ/$PKG"
+    fi
+    waydroid app launch "$HOME_PKG" >/dev/null 2>&1
+    log "закрыто по запросу $PKG"; exit 0
+}
+trap close_app USR2
+trap 'exit 0' TERM INT
 
 systemctl --user start home-tv-android.service
 

@@ -1,0 +1,23 @@
+#!/bin/sh
+# Home TV: закрыть Android-приложения по заявкам плиток (root, home-tv-waydroid-stop.path).
+#   home-tv-waydroid-stop <каталог заявок>
+# Заявка — пустой файл с именем пакета в каталоге пользователя tv. Берутся только имена,
+# которые выглядят как пакет и есть среди установленных сторонних приложений.
+set -u
+Q="${1:?каталог заявок}"
+[ -d "$Q" ] && [ ! -L "$Q" ] || exit 0
+sh_() { waydroid shell -- "$@" 2>/dev/null; }
+ALL=""
+for f in "$Q"/*; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    pkg=$(basename "$f")
+    rm -f -- "$f"
+    case "$pkg" in *[!A-Za-z0-9._]*|.*|"") continue ;; esac
+    if [ -z "$ALL" ]; then
+        sh_ getprop sys.boot_completed | grep -q 1 || exit 0
+        ALL=$(sh_ pm list packages -3 | sed -n 's/^package://p' | tr -d '\r')
+    fi
+    printf '%s\n' "$ALL" | grep -qx "$pkg" || continue
+    sh_ am force-stop "$pkg"
+    logger -t home-tv-waydroid-stop -- "закрыто $pkg"
+done

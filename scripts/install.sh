@@ -219,9 +219,15 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
     WD_TMP=$(mktemp)
     sed "s|@TV_HOME@|$TV_HOME|" "$REPO/deploy/systemd/system/home-tv-waydroid-grant.path" > "$WD_TMP"
     install_file "$WD_TMP" /etc/systemd/system/home-tv-waydroid-grant.path 0644
+    # закрытие Android-приложений (am force-stop) по заявкам плиток из каталога пользователя tv
+    TV_RUNTIME="/run/user/$(id -u "$TV_USER")"
+    for u in home-tv-waydroid-stop.path home-tv-waydroid-stop.service; do
+      sed "s|@TV_RUNTIME@|$TV_RUNTIME|" "$REPO/deploy/systemd/system/$u" > "$WD_TMP"
+      install_file "$WD_TMP" "/etc/systemd/system/$u" 0644
+    done
     rm -f "$WD_TMP"
     sudo systemctl daemon-reload
-    sudo systemctl enable --now home-tv-waydroid-grant.path
+    sudo systemctl enable --now home-tv-waydroid-grant.path home-tv-waydroid-stop.path
     # Android общий для всех Android-плиток: служба home-tv-android (одно окно cage).
     # APK (TV Launcher, RuStore TV, RUTUBE, Кинопоиск) — каталог HOME_TV_APK_DIR
     if [ -n "${HOME_TV_APK_DIR:-}" ]; then

@@ -335,10 +335,11 @@ class Lifecycle:
         rt.user_stopped = True
         pids = rt.all_pids()
         if rt.shared_window:
-            # общее окно не закрываем: SIGTERM плитке — она уводит Android на рабочий стол
+            # общее окно не закрываем: SIGUSR2 плитке — она просит root-службу закрыть
+            # приложение в Android (am force-stop) и уводит Android на рабочий стол
             for p in pids:
                 try:
-                    os.kill(p, signal.SIGTERM)
+                    os.kill(p, signal.SIGUSR2)
                 except (ProcessLookupError, PermissionError):
                     pass
         else:

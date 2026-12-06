@@ -1,0 +1,6 @@
+[Unit]
+Description=Home TV: закрыть Android-приложения (am force-stop)
+
+[Service]
+Type=oneshot
+ExecStart=/opt/home-tv/bin/home-tv-waydroid-stop @TV_RUNTIME@/home-tv/android-stop
