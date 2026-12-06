@@ -88,7 +88,8 @@
     const fg = state.apps.find((a) => a.id === state.foreground);
     $("now").textContent = fg ? fg.name : "Home TV";
     const a = state.audio || {};
-    $("volLabel").textContent = !a.available ? "🔈" : a.muted ? "🔇 выкл" : "🔊 " + a.volume;
+    $("volIcon").setAttribute("href", a.muted ? "#i-mute" : "#i-vol");
+    $("volNum").textContent = !a.available ? "" : a.muted ? "выкл" : String(a.volume);
 
     const box = $("apps"); box.replaceChildren();
     for (const app of state.apps) {

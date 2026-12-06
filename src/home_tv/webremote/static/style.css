@@ -56,7 +56,6 @@ h1 { font-size: 28px; margin: 24px 0 8px; } h2 { font-size: 20px; margin: 28px 0
 .round.pressed, .pill.pressed { background: var(--card2); transform: scale(.95); }
 .pill { background: var(--card); border-radius: 22px; height: 52px; min-width: 88px; font-size: 26px; }
 .pill.small { min-width: 52px; height: 50px; font-size: 20px; }
-.vol .pill:nth-child(2) { font-size: 18px; min-width: 110px; }
 .textrow { display: flex; gap: 8px; margin: 18px 0 0; }
 
 .apps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 10px; }
@@ -87,3 +86,16 @@ h1 { font-size: 28px; margin: 24px 0 8px; } h2 { font-size: 20px; margin: 28px 0
 label.tap { display: flex; align-items: center; justify-content: center; position: relative; -webkit-user-select: none; user-select: none; }
 .pad > label.tap { display: flex; }
 label.tap > .hsw { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; margin: 0; }
+
+/* значки: обводка цветом текста; .f — залитые части */
+.i { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.i .f, .i use { }
+svg .f { fill: currentColor; stroke: currentColor; stroke-width: 1.2; }
+.round .i { width: 26px; height: 26px; }
+.round.big .i { width: 34px; height: 34px; }
+.pad .dir .i { width: 30px; height: 30px; stroke-width: 2.6; }
+.pill.small .i { width: 22px; height: 22px; }
+.vol { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 10px; margin: 8px 0 6px; }
+.vol .pill { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.vol .mute span { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 2ch; }
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }

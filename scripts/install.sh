@@ -204,4 +204,14 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
     log "ВНИМАНИЕ: скрипт Plex изменился — аппаратное декодирование не настроено, проверьте $PLEX_ORIG"
   fi
   as_tv flatpak override --user --reset tv.plex.PlexHTPC  # убрать прежние переопределения env
+  # Plex: своя заставка выключена — иначе она включается, пока Plex свёрнут в фоне.
+  # Ключ [web] Screensaver в plex.ini; правим только при остановленном Plex (он перезаписывает файл).
+  PLEX_INI="$TV_HOME/.var/app/tv.plex.PlexHTPC/data/plex/plex.ini"
+  if sudo test -f "$PLEX_INI" && ! pgrep -u "$TV_USER" -f /app/bin/plex-bin >/dev/null; then
+    if sudo grep -q '^Screensaver=' "$PLEX_INI"; then
+      sudo sed -i 's/^Screensaver=.*/Screensaver=0/' "$PLEX_INI"
+    elif sudo grep -q '^\[web\]$' "$PLEX_INI"; then
+      sudo sed -i '/^\[web\]$/a Screensaver=0' "$PLEX_INI"
+    fi
+  fi
 fi
