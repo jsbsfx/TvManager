@@ -56,6 +56,9 @@ def build_argv(app_id: str, url: str, home: str) -> list[str]:
         "--autoplay-policy=no-user-gesture-required",
         "--password-store=basic",
         "--lang=ru",
+        # тёмная тема: окно до первой отрисовки страницы не белое (фон страницы до загрузки
+        # красит расширение — dark.css)
+        "--force-dark-mode",
         *extra,
     ]
 

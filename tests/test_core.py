@@ -280,6 +280,7 @@ def test_flatpak_pid_helpers():
 def test_chromium_app_argv():
     from home_tv.chromium_app import build_argv, validate_url
     argv = build_argv("lampa", "http://lampa.mx", "/home/tv")
+    assert "--force-dark-mode" in argv
     assert argv[:3] == ["flatpak", "run", "org.chromium.Chromium"]
     assert "--class=home-tv-lampa" in argv and "--app=http://lampa.mx" in argv
     assert not any("no-sandbox" in a for a in argv)
