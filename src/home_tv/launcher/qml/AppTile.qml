@@ -13,7 +13,8 @@ Item {
     property bool dark: true
     property real k: 1.0      // масштаб плитки (сетка 4 в ряд)
     property bool launching: false  // нажали — приложение запускается (индикатор до выхода на экран)
-    property bool showLabel: true   // подпись на плитке (настройка «Подписи на плитках»)
+    property bool showLabel: true   // подпись на плитке (настройка «Подписи плиток»)
+    property bool labelBelow: false // подпись под плиткой (значок на плитке — как без подписи)
     // поле под значок: квадратные значки занимают высоту, широкие (надпись Plex) — ширину
     readonly property real glyphH: Math.round((showLabel ? 96 : 116) * k)
     readonly property real glyphW: Math.round((showLabel ? 210 : 230) * k)
@@ -160,6 +161,21 @@ Item {
             width: badge.implicitWidth + 16; height: badge.implicitHeight + 8
             Text { id: badge; anchors.centerIn: parent; text: "не установлено"; color: "#e5e5e5"; font.pixelSize: 16 }
         }
+    }
+
+    // Подпись под плиткой (режим «Под плиткой»)
+    Text {
+        visible: root.labelBelow
+        text: root.app.name || ""
+        color: root.dark ? "white" : "#111111"
+        opacity: root.focused ? 1.0 : 0.75
+        font.pixelSize: Math.round(24 * root.k)
+        font.weight: root.focused ? Font.DemiBold : Font.Normal
+        elide: Text.ElideRight
+        horizontalAlignment: Text.AlignHCenter
+        width: parent.width
+        anchors.top: card.bottom
+        anchors.topMargin: Math.round(10 * root.k)
     }
 
     layer.enabled: root.focused && root.dur > 0

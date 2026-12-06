@@ -96,7 +96,7 @@ class Config:
             "animations": lambda v: v in ("full", "reduced", "off"),
             "show_clock": lambda v: isinstance(v, bool),
             "parallax": lambda v: isinstance(v, bool),
-            "tile_labels": lambda v: isinstance(v, bool),
+            "tile_labels": lambda v: isinstance(v, bool) or v == "below",  # true — на плитке, "below" — под ней
             "keep_alive": lambda v: isinstance(v, bool),
             "window_fade": lambda v: isinstance(v, bool),
             "resolution": lambda v: v in ("720p", "1080p", "1440p", "2160p"),

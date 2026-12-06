@@ -758,3 +758,13 @@ def test_chromium_app_user_agent_and_spatial():
     assert not any(a.startswith("--user-agent") for a in plain) and "--enable-spatial-navigation" not in plain
     with pytest.raises(ValueError):
         build_argv("vkvideo", "https://vkvideo.ru", "/home/tv", "x\ny")
+
+
+def test_ui_tile_labels_modes(tmp_path):
+    cfg = Config({"ui": {}}, tmp_path / "ui.json")
+    for v in (True, "below", False):
+        cfg.set_ui("tile_labels", v)
+    for bad in ("above", 1, None):
+        with pytest.raises(ValueError):
+            cfg.set_ui("tile_labels", bad)
+    assert json.loads((tmp_path / "ui.json").read_text()) == {"tile_labels": False}

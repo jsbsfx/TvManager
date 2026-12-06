@@ -59,7 +59,7 @@ FocusScope {
         { key: "parallax", title: "Параллакс плиток", value: ui.parallax === false ? "Выкл" : "Вкл" },
         { key: "show_clock", title: "Часы", value: ui.show_clock === false ? "Скрыты" : "Показаны" },
         { key: "background", title: "Фон", value: label({ aurora: "Цветное сияние", plain: "Однотонный" }, ui.background || "aurora") },
-        { key: "tile_labels", title: "Подписи на плитках", value: ui.tile_labels === false ? "Скрыты" : "Показаны" },
+        { key: "tile_labels", title: "Подписи плиток", value: ui.tile_labels === false ? "Скрыты" : (ui.tile_labels === "below" ? "Под плиткой" : "На плитке") },
         { key: "columns", title: "Плиток в ряд", value: ui.columns === 4 ? "4 (крупнее)" : "5" },
         { key: "volume", title: "Громкость", value: aud.available ? (aud.muted ? "Без звука" : aud.volume + "%") : "нет выхода" },
         { key: "reorder", title: "Порядок плиток", value: "OK — переместить выбранную" },
@@ -96,7 +96,7 @@ FocusScope {
         }
         else if (k === "window_fade") tv.setUi("window_fade", ui.window_fade === false)
         else if (k === "keep_alive") tv.setUi("keep_alive", ui.keep_alive === false)
-        else if (k === "tile_labels") tv.setUi("tile_labels", ui.tile_labels === false)
+        else if (k === "tile_labels") tv.setUi("tile_labels", ui.tile_labels === false ? true : (ui.tile_labels === "below" ? false : "below"))  // на плитке → под → скрыты
         else if (k === "columns") tv.setUi("columns", ui.columns === 4 ? 5 : 4)
         else if (k === "volume") tv.volumeChange(dir * 5)
         else if (k === "autoclose_min") {

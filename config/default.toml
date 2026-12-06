@@ -77,7 +77,7 @@ show_clock = true
 parallax = true
 background = "aurora"
 columns = 5             # плиток в ряд: 5 или 4 (крупнее); меняется в настройках
-tile_labels = true      # подписи на плитках; без них значок по центру и крупнее
+tile_labels = true      # подписи: true — на плитке, "below" — под плиткой, false — скрыты (значок крупнее)
 order = ["plex", "youtube", "lampa", "hdrezka-atv",
          "steamlink", "kodi", "retroarch", "airplay",
          "kinopoisk-atv", "rutube-atv", "vkvideo", "android"]

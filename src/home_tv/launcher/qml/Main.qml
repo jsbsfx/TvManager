@@ -254,7 +254,7 @@ Window {
         width: parent.width - 192 + 44
         height: Math.ceil(count / columns) * cellHeight + 60
         cellWidth: win.cols === 4 ? Math.floor(width / 4) : 344
-        cellHeight: Math.round(82 + 180 * win.tileK)
+        cellHeight: Math.round(82 + (180 + (tv.ui.tile_labels === "below" ? 40 : 0)) * win.tileK)
         model: apps
         clip: false
         interactive: false
@@ -268,7 +268,8 @@ Window {
                 id: tile
                 app: modelData
                 k: win.tileK
-                showLabel: tv.ui.tile_labels !== false
+                showLabel: tv.ui.tile_labels === true || tv.ui.tile_labels === undefined
+                labelBelow: tv.ui.tile_labels === "below"
                 launching: win.launchingId === modelData.id || modelData.state === "starting"
                 x: 22; y: 30
                 focused: zone === "grid" && index === grid.currentIndex
