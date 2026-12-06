@@ -96,6 +96,7 @@ class Config:
             "animations": lambda v: v in ("full", "reduced", "off"),
             "show_clock": lambda v: isinstance(v, bool),
             "parallax": lambda v: isinstance(v, bool),
+            "tile_labels": lambda v: isinstance(v, bool),
             "background": lambda v: isinstance(v, str) and len(v) < 32,
             "columns": lambda v: v in (4, 5) and not isinstance(v, bool),
             "autoclose_min": lambda v: v in AUTOCLOSE_MIN and not isinstance(v, bool),

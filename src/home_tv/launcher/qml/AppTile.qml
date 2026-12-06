@@ -12,6 +12,10 @@ Item {
     property real tiltX: 0      // -1..1, направление последнего перемещения
     property bool dark: true
     property real k: 1.0      // масштаб плитки (сетка 4 в ряд)
+    property bool showLabel: true   // подпись на плитке (настройка «Подписи на плитках»)
+    // поле под значок: квадратные значки занимают высоту, широкие (надпись Plex) — ширину
+    readonly property real glyphH: Math.round((showLabel ? 96 : 116) * k)
+    readonly property real glyphW: Math.round((showLabel ? 210 : 230) * k)
     width: Math.round(300 * k); height: Math.round(180 * k)
 
     readonly property bool installed: app.installed === true
@@ -38,17 +42,19 @@ Item {
         Image {
             id: glyph
             source: root.app.icon ? "file://" + root.app.icon : ""
-            sourceSize.width: Math.round(96 * root.k); sourceSize.height: Math.round(96 * root.k)
-            width: Math.round(96 * root.k); height: Math.round(96 * root.k)
+            sourceSize.width: root.glyphW * 2; sourceSize.height: root.glyphH * 2
+            width: root.glyphW; height: root.glyphH
+            fillMode: Image.PreserveAspectFit
             smooth: true
             asynchronous: true
             cache: true
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: -14 * root.k
+            anchors.verticalCenterOffset: root.showLabel ? -14 * root.k : 0
             anchors.horizontalCenterOffset: root.parallax && root.focused ? root.tiltX * 6 : 0
             Behavior on anchors.horizontalCenterOffset { NumberAnimation { duration: root.dur * 1.5; easing.type: Easing.OutCubic } }
         }
         Text {
+            visible: root.showLabel
             text: root.app.name || ""
             color: "white"
             font.pixelSize: Math.round(26 * root.k)

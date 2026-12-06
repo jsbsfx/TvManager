@@ -10,7 +10,7 @@ FocusScope {
     opacity: 0
     Behavior on opacity { NumberAnimation { duration: theme ? theme.dur : 0 } }
 
-    function open() { opacity = 1; list.currentIndex = 0; list.forceActiveFocus() }
+    function open() { opacity = 1; keepIndex = 0; list.currentIndex = 0; list.forceActiveFocus() }
     function close() { opacity = 0; closed() }
 
     readonly property var ui: tv.ui
@@ -43,9 +43,10 @@ FocusScope {
         { key: "parallax", title: "Параллакс плиток", value: ui.parallax === false ? "Выкл" : "Вкл" },
         { key: "show_clock", title: "Часы", value: ui.show_clock === false ? "Скрыты" : "Показаны" },
         { key: "background", title: "Фон", value: label({ aurora: "Цветное сияние", plain: "Однотонный" }, ui.background || "aurora") },
+        { key: "tile_labels", title: "Подписи на плитках", value: ui.tile_labels === false ? "Скрыты" : "Показаны" },
         { key: "columns", title: "Плиток в ряд", value: ui.columns === 4 ? "4 (крупнее)" : "5" },
         { key: "volume", title: "Громкость", value: aud.available ? (aud.muted ? "Без звука" : aud.volume + "%") : "нет выхода" },
-        { key: "stop_all", title: "\u2715  Закрыть все приложения", value: openCount() > 0 ? "открыто: " + openCount() : "нет открытых" },
+        { key: "stop_all", title: "Закрыть все приложения", danger: true, value: openCount() > 0 ? "открыто: " + openCount() : "нет открытых" },
         { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
         { key: "max_apps", title: "Открытых приложений", value: "не больше " + (ui.max_apps || 3) },
         { key: "reorder", title: "Порядок плиток", value: "OK — переместить выбранную" },
@@ -54,13 +55,18 @@ FocusScope {
         { key: "hostname", title: "Имя устройства", value: net.hostname || "" }
     ]
 
+    // rows пересчитывается при любом изменении настроек — ListView сбрасывает currentIndex на 0.
+    // Запоминаем выбранную строку и возвращаем её после пересборки модели.
+    property int keepIndex: 0
     function change(dir) {
+        keepIndex = list.currentIndex
         var k = rows[list.currentIndex].key
         if (k === "theme") cycle("theme", ["dark", "light"], dir)
         else if (k === "animations") cycle("animations", ["full", "reduced", "off"], dir)
         else if (k === "parallax") tv.setUi("parallax", ui.parallax === false)
         else if (k === "show_clock") tv.setUi("show_clock", ui.show_clock === false)
         else if (k === "background") cycle("background", ["aurora", "plain"], dir)
+        else if (k === "tile_labels") tv.setUi("tile_labels", ui.tile_labels === false)
         else if (k === "columns") tv.setUi("columns", ui.columns === 4 ? 5 : 4)
         else if (k === "volume") tv.volumeChange(dir * 5)
         else if (k === "autoclose_min") {
@@ -88,6 +94,9 @@ FocusScope {
             anchors { top: header.bottom; topMargin: 40; left: parent.left; right: parent.right; bottom: parent.bottom
                       leftMargin: 48; rightMargin: 48; bottomMargin: 48 }
             model: root.rows
+            onModelChanged: if (root.opacity > 0) { currentIndex = Math.min(root.keepIndex, count - 1); positionViewAtIndex(currentIndex, ListView.Contain) }
+            Keys.onUpPressed: { decrementCurrentIndex(); root.keepIndex = currentIndex }
+            Keys.onDownPressed: { incrementCurrentIndex(); root.keepIndex = currentIndex }
             spacing: 10
             clip: true
             keyNavigationWraps: false
@@ -95,16 +104,17 @@ FocusScope {
             delegate: Rectangle {
                 readonly property bool hl: ListView.isCurrentItem
                 width: list.width; height: 84; radius: 18
-                color: hl ? (theme.dark ? "#f5f5f7" : "#1d1d1f") : "transparent"
+                readonly property bool danger: modelData.danger === true
+                color: danger ? (hl ? "#dc2626" : "#7f1d1d") : (hl ? (theme.dark ? "#f5f5f7" : "#1d1d1f") : "transparent")
                 scale: hl ? 1.02 : 1.0
                 Behavior on scale { NumberAnimation { duration: theme.dur } }
                 Text { anchors { left: parent.left; leftMargin: 28; verticalCenter: parent.verticalCenter }
                        text: modelData.title; font.pixelSize: 30
-                       color: parent.hl ? (theme.dark ? "#111" : "#fff") : theme.text }
+                       color: parent.danger ? "white" : (parent.hl ? (theme.dark ? "#111" : "#fff") : theme.text) }
                 Text { anchors { right: parent.right; rightMargin: 28; verticalCenter: parent.verticalCenter }
                        text: modelData.value; font.pixelSize: 26; elide: Text.ElideLeft; width: 420
                        horizontalAlignment: Text.AlignRight
-                       color: parent.hl ? (theme.dark ? "#333" : "#ddd") : theme.sub }
+                       color: parent.danger ? "#fecaca" : (parent.hl ? (theme.dark ? "#333" : "#ddd") : theme.sub) }
             }
             Keys.onLeftPressed: root.change(-1)
             Keys.onRightPressed: root.change(1)
@@ -114,6 +124,7 @@ FocusScope {
             Keys.onBackPressed: root.close()
             Keys.onMenuPressed: root.close()
             function activate() {
+                root.keepIndex = currentIndex
                 var k = root.rows[currentIndex].key
                 if (k === "reorder") { root.opacity = 0; root.reorderRequested() }
                 else if (k === "webremote") tv.webRemote()

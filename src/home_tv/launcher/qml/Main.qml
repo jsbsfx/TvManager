@@ -228,6 +228,7 @@ Window {
                 id: tile
                 app: modelData
                 k: win.tileK
+                showLabel: tv.ui.tile_labels !== false
                 x: 22; y: 30
                 focused: zone === "grid" && index === grid.currentIndex
                 moving: movingId === modelData.id
