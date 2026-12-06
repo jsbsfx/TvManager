@@ -522,3 +522,11 @@ def test_ui_autoclose_and_max_apps_validation(tmp_path):
         with pytest.raises(ValueError):
             cfg.set_ui(key, bad)
     assert json.loads((tmp_path / "ui.json").read_text()) == {"autoclose_min": 120, "max_apps": 10}
+
+
+def test_ui_keep_alive_toggle(tmp_path):
+    cfg = Config({"ui": {}}, tmp_path / "ui.json")
+    cfg.set_ui("keep_alive", False)
+    with pytest.raises(ValueError):
+        cfg.set_ui("keep_alive", "no")
+    assert cfg.get("ui.keep_alive") is False

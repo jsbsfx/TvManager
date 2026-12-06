@@ -38,13 +38,19 @@ class Manager:
             stop_timeout=float(config.get("apps.stop_timeout_s", 8)),
             crash_retries=int(config.get("apps.crash_retries", 2)),
             unload_after_s=self._autoclose_s(),
-            keep_alive=list(config.get("apps.keep_alive", [])),
+            keep_alive=self._keep_alive(),
             wake_on_play=bool(config.get("apps.wake_on_play", True)),
             max_apps=int(config.get("ui.max_apps", 0) or 0),
         )
         self.weather = Weather(config, self.broadcast)
         self._power_key_at = 0.0
         self.airplay = AirPlayWatcher(self._airplay_start, self._airplay_end)
+
+    def _keep_alive(self) -> list[str]:
+        """[apps] keep_alive (YouTube для трансляций), если не выключено в настройках (ui.keep_alive)."""
+        if self.config.get("ui.keep_alive", True) is False:
+            return []
+        return list(self.config.get("apps.keep_alive", []))
 
     def _autoclose_s(self) -> float:
         """Автозакрытие фоновых: из настроек лаунчера (ui.autoclose_min), иначе из [apps]."""
@@ -234,6 +240,8 @@ class Manager:
                 await self.broadcast("apps.changed", {})
             if params.get("key") == "autoclose_min":
                 self.lifecycle.unload_after_s = self._autoclose_s()
+            if params.get("key") == "keep_alive":
+                self.lifecycle.keep_alive = set(self._keep_alive())
             if params.get("key") == "max_apps":
                 self.lifecycle.max_apps = int(params["value"])
             return self.config.get("ui", {})

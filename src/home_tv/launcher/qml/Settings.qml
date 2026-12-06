@@ -51,6 +51,7 @@ FocusScope {
         { key: "network", title: "Сеть", value: (net.addresses || []).map(function (a) { return a.iface + " " + a.ip }).join(", ") || "нет подключения" },
         { key: "hostname", title: "Имя устройства", value: net.hostname || "" },
         { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
+        { key: "keep_alive", title: "Держать YouTube для трансляций", value: ui.keep_alive === false ? "Нет — закрывать как все" : "Да — не закрывать" },
         { key: "max_apps", title: "Открытых приложений", value: "не больше " + (ui.max_apps || 3) },
         { key: "stop_all", title: "Закрыть все приложения", danger: true, value: openCount() > 0 ? "открыто: " + openCount() : "нет открытых" }
     ]
@@ -66,6 +67,7 @@ FocusScope {
         else if (k === "parallax") tv.setUi("parallax", ui.parallax === false)
         else if (k === "show_clock") tv.setUi("show_clock", ui.show_clock === false)
         else if (k === "background") cycle("background", ["aurora", "plain"], dir)
+        else if (k === "keep_alive") tv.setUi("keep_alive", ui.keep_alive === false)
         else if (k === "tile_labels") tv.setUi("tile_labels", ui.tile_labels === false)
         else if (k === "columns") tv.setUi("columns", ui.columns === 4 ? 5 : 4)
         else if (k === "volume") tv.volumeChange(dir * 5)
