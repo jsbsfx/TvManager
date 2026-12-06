@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ТВ: не «сенсорный режим» по умолчанию — иначе стрелки пульта не двигают фокус
+         (Android 13 отклоняет выход из touch mode, если окно на миг потеряло фокус) -->
+    <bool name="config_defaultInTouchMode">false</bool>
+</resources>
