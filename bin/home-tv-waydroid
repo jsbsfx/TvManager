@@ -3,17 +3,18 @@
 # этот процесс — «представитель» приложения для менеджера:
 #   - поднимает общий Android, если он ещё не запущен;
 #   - выводит пакет на передний план Android (повторяет, пока Android догружается);
-#   - живёт, пока приложение открыто; завершается, когда из него вышли на рабочий стол
-#     Android («Назад» на главном экране приложения) или процесс приложения исчез;
+#   - живёт, пока приложение открыто; завершается, когда процесс приложения исчез или из
+#     него вышли на домашний экран Android («Назад», «Меню», плитка «Android») — тогда
+#     приложение закрывается по-настоящему (am force-stop через home-tv-waydroid-stop);
 #   - SIGUSR1 — снова вывести приложение вперёд (менеджер переключился на эту плитку);
-#   - SIGTERM — закрыть: Android уходит на рабочий стол, процесс завершается.
+#   - SIGUSR2 — закрыть (долгое «Назад»): force-stop и домашний экран Android;
+#   - SIGTERM — просто завершиться, Android не трогать (перезапуск менеджера).
 # Какое приложение Android на переднем плане, видно с хоста: у него oom_score_adj = 0.
 #   home-tv-waydroid [пакет]   — без пакета: рабочий стол Android (TV Launcher)
 HOME_PKG=com.tvlauncher
 PKG="${1:-$HOME_PKG}"
 case "$PKG" in *[!A-Za-z0-9._]*) echo "недопустимый пакет: $PKG" >&2; exit 2 ;; esac
 STATE="${XDG_RUNTIME_DIR:-/tmp}/home-tv"
-FRONT="$STATE/android-front"   # пакет, последним бывший на переднем плане Android
 mkdir -p "$STATE"
 log() { logger -t home-tv-waydroid -- "$*" 2>/dev/null; }
 
@@ -70,20 +71,27 @@ until is_front "$PKG"; do
     if [ "$i" -gt 60 ]; then log "$PKG: не вышло на передний план"; break; fi
     nap 1
 done
-echo "$PKG" > "$FRONT"
 log "открыто $PKG"
 
-away=0
+# Выход на домашний экран Android (кнопкой «Назад», «Меню», плиткой «Android») закрывает
+# приложение по-настоящему: заявка на am force-stop. «Домой» пульта Android не трогает —
+# приложение остаётся сверху в Android, просто окно уходит за лаунчер Home TV.
+away=0 mine=1 tohome=0
 while :; do
     if is_front "$PKG"; then
-        echo "$PKG" > "$FRONT"; away=0
-    elif [ "$PKG" != "$HOME_PKG" ] && [ -z "$(adj "$PKG")" ]; then
+        away=0 mine=1 tohome=0
+    elif [ "$PKG" = "$HOME_PKG" ]; then
+        mine=0
+    elif [ -z "$(adj "$PKG")" ]; then
         away=$((away + 1))                      # процесс приложения исчез
-    elif [ "$PKG" != "$HOME_PKG" ] && is_front "$HOME_PKG" && [ "$(cat "$FRONT" 2>/dev/null)" = "$PKG" ]; then
-        away=$((away + 1))                      # вышли из него на рабочий стол Android
+    elif [ "$mine" = 1 ] && is_front "$HOME_PKG"; then
+        tohome=1; away=$((away + 1))            # из него вышли на домашний экран Android
     else
-        away=0                                  # впереди другое Android-приложение
+        away=0 mine=0 tohome=0                  # впереди другое Android-приложение
     fi
-    if [ "$away" -ge 4 ]; then log "закрыто $PKG"; exit 0; fi
+    if [ "$away" -ge 2 ]; then
+        if [ "$tohome" = 1 ]; then mkdir -p "$STOPQ" && : > "$STOPQ/$PKG"; fi
+        log "закрыто $PKG"; exit 0
+    fi
     nap 0.5
 done
