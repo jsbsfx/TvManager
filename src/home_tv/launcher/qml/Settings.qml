@@ -51,7 +51,7 @@ FocusScope {
         { key: "network", title: "Сеть", value: (net.addresses || []).map(function (a) { return a.iface + " " + a.ip }).join(", ") || "нет подключения" },
         { key: "hostname", title: "Имя устройства", value: net.hostname || "" },
         { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
-        { key: "keep_alive", title: "Держать YouTube для трансляций", value: ui.keep_alive === false ? "Нет — закрывать как все" : "Да — не закрывать" },
+        { key: "keep_alive", title: "YouTube для трансляций", value: ui.keep_alive === false ? "закрывать как все" : "не закрывать" },
         { key: "max_apps", title: "Открытых приложений", value: "не больше " + (ui.max_apps || 3) },
         { key: "stop_all", title: "Закрыть все приложения", danger: true, value: openCount() > 0 ? "открыто: " + openCount() : "нет открытых" }
     ]
@@ -110,11 +110,12 @@ FocusScope {
                 color: danger ? (hl ? "#dc2626" : "#7f1d1d") : (hl ? (theme.dark ? "#f5f5f7" : "#1d1d1f") : "transparent")
                 scale: hl ? 1.02 : 1.0
                 Behavior on scale { NumberAnimation { duration: theme.dur } }
-                Text { anchors { left: parent.left; leftMargin: 28; verticalCenter: parent.verticalCenter }
+                Text { id: rowTitle; anchors { left: parent.left; leftMargin: 28; verticalCenter: parent.verticalCenter }
                        text: modelData.title; font.pixelSize: 30
                        color: parent.danger ? "white" : (parent.hl ? (theme.dark ? "#111" : "#fff") : theme.text) }
                 Text { anchors { right: parent.right; rightMargin: 28; verticalCenter: parent.verticalCenter }
-                       text: modelData.value; font.pixelSize: 26; elide: Text.ElideLeft; width: 420
+                       text: modelData.value; font.pixelSize: 26; elide: Text.ElideRight
+                       width: Math.max(80, parent.width - rowTitle.implicitWidth - 28 - 28 - 32)
                        horizontalAlignment: Text.AlignRight
                        color: parent.danger ? "#fecaca" : (parent.hl ? (theme.dark ? "#333" : "#ddd") : theme.sub) }
             }
