@@ -1,5 +1,8 @@
 [Unit]
 Description=Home TV: закрыть Android-приложения (am force-stop)
+# заявки приходят пачками (переключения пультом) — без лимита запусков, иначе systemd
+# блокирует службу и path-юнит, и заявки копятся
+StartLimitIntervalSec=0
 
 [Service]
 Type=oneshot

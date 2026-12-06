@@ -9,23 +9,30 @@ Q="${1:?каталог заявок}"
 [ -d "$Q" ] && [ ! -L "$Q" ] || exit 0
 sh_() { waydroid shell -- "$@" 2>/dev/null; }
 ALL=""
-for f in "$Q"/*; do
-    [ -e "$f" ] || [ -L "$f" ] || continue
-    pkg=$(basename "$f")
-    rm -f -- "$f"
-    if [ "$pkg" = "_home" ]; then
-        # домашний экран Android: полный интерфейс Waydroid и перерисовка кадра
-        # (без шторки, которой перерисовывает `waydroid show-full-ui`)
-        sh_ setprop waydroid.active_apps Waydroid
-        sh_ service call SurfaceFlinger 1004 >/dev/null
-        continue
-    fi
-    case "$pkg" in *[!A-Za-z0-9._]*|.*|"") continue ;; esac
-    if [ -z "$ALL" ]; then
-        sh_ getprop sys.boot_completed | grep -q 1 || exit 0
-        ALL=$(sh_ pm list packages -3 | sed -n 's/^package://p' | tr -d '\r')
-    fi
-    printf '%s\n' "$ALL" | grep -qx "$pkg" || continue
-    sh_ am force-stop "$pkg"
-    logger -t home-tv-waydroid-stop -- "закрыто $pkg"
+# разбираем, пока каталог не опустеет: заявки могут дописываться, пока идёт разбор
+n=0
+while [ "$n" -lt 20 ]; do
+    n=$((n + 1))
+    set -- "$Q"/*
+    [ -e "$1" ] || [ -L "$1" ] || break
+    for f in "$@"; do
+        [ -e "$f" ] || [ -L "$f" ] || continue
+        pkg=$(basename "$f")
+        rm -f -- "$f"
+        if [ "$pkg" = "_home" ]; then
+            # домашний экран Android: полный интерфейс Waydroid и перерисовка кадра
+            # (без шторки, которой перерисовывает `waydroid show-full-ui`)
+            sh_ setprop waydroid.active_apps Waydroid
+            sh_ service call SurfaceFlinger 1004 >/dev/null
+            continue
+        fi
+        case "$pkg" in *[!A-Za-z0-9._]*|.*|"") continue ;; esac
+        if [ -z "$ALL" ]; then
+            sh_ getprop sys.boot_completed | grep -q 1 || exit 0
+            ALL=$(sh_ pm list packages -3 | sed -n 's/^package://p' | tr -d '\r')
+        fi
+        printf '%s\n' "$ALL" | grep -qx "$pkg" || continue
+        sh_ am force-stop "$pkg"
+        logger -t home-tv-waydroid-stop -- "закрыто $pkg"
+    done
 done

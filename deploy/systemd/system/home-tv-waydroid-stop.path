@@ -4,6 +4,7 @@ Description=Home TV: заявки на закрытие Android-приложен
 [Path]
 # каталог заявок плиток (bin/home-tv-waydroid); @TV_RUNTIME@ подставляет install.sh
 DirectoryNotEmpty=@TV_RUNTIME@/home-tv/android-stop
+TriggerLimitIntervalSec=0
 
 [Install]
 WantedBy=multi-user.target
