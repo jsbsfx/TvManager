@@ -7,9 +7,7 @@
   "kind": "app",
   "launch": {
     "argv": [
-      "flatpak",
-      "run",
-      "tv.plex.PlexHTPC"
+      "/snap/bin/plex-htpc"
     ]
   },
   "adapter": "mpris",
@@ -29,14 +27,16 @@
   "tagline": "Фильмы и сериалы с вашего Plex-сервера",
   "window": {
     "wm_class": "[Pp]lex",
-    "fullscreen": true
+    "fullscreen": true,
+    "timeout_s": 60
   },
   "healthcheck": {
-    "binary": "/var/lib/flatpak/app/tv.plex.PlexHTPC"
+    "binary": "/snap/bin/plex-htpc"
   },
   "settings_schema": {},
   "install": {
-    "hint": "flatpak tv.plex.PlexHTPC",
-    "status": "not_installed"
+    "hint": "snap plex-htpc (Plex, Inc.)",
+    "status": "installed",
+    "source": "snap plex-htpc 1.71.1"
   }
 }

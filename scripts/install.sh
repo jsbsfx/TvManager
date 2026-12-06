@@ -120,3 +120,13 @@ if pgrep -u "$TV_USER" -x openbox >/dev/null; then
 fi
 [ -d "$BACKUP" ] && log "Резервные копии: $BACKUP"
 log "Готово. Диагностика: home-tv-doctor"
+
+# ---------- Приложения (этап 2) ----------
+# Plex HTPC: официальный snap от Plex, Inc. (на Flathub — более старая сборка на runtime 23.08).
+# YouTube: VacuumTube и Red с Flathub (сравнение клиентов — docs/research.md).
+if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
+  log "Приложения: Plex HTPC, YouTube-клиенты"
+  snap list plex-htpc >/dev/null 2>&1 || sudo snap install plex-htpc
+  sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+  sudo flatpak install -y --noninteractive flathub rocks.shy.VacuumTube com.ktechpit.red
+fi
