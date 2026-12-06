@@ -34,5 +34,8 @@ if [ -n "$HOST_TZ" ]; then
   sudo waydroid shell -- cmd time_zone_detector set_auto_detection_enabled false
   sudo waydroid shell -- cmd time_zone_detector suggest_manual_time_zone --zone_id "$HOST_TZ" >/dev/null
 fi
+# язык Android = язык системы (ru_RU.UTF-8 → ru-RU); применяется при следующем запуске Android
+HOST_LANG=$(localectl status 2>/dev/null | sed -n 's/.*LANG=\([a-z]*\)_\([A-Z]*\).*/\1-\2/p' | head -1)
+[ -z "$HOST_LANG" ] || sudo waydroid shell -- setprop persist.sys.locale "$HOST_LANG"
 # 24-часовой формат времени
 sudo waydroid shell -- settings put system time_12_24 24

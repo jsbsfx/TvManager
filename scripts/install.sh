@@ -128,6 +128,10 @@ EOF
 install_file "$tmp" "$TV_HOME/.xinitrc" 0755 "$TV_USER"
 install_file "$REPO/deploy/openbox/autostart" "$TV_HOME/.config/openbox/autostart" 0644 "$TV_USER"
 install_file "$REPO/deploy/openbox/rc.xml" "$TV_HOME/.config/openbox/rc.xml" 0644 "$TV_USER"
+# звук: новые потоки не наследуют «заглушено» от прошлых (менеджер глушит фоновые приложения)
+sudo -u "$TV_USER" mkdir -p "$TV_HOME/.config/wireplumber/wireplumber.conf.d"
+install_file "$REPO/deploy/wireplumber/90-home-tv-no-restore.conf" \
+  "$TV_HOME/.config/wireplumber/wireplumber.conf.d/90-home-tv-no-restore.conf" 0644 "$TV_USER"
 rm -f "$tmp"
 
 log "Пульт: кнопки питания пульта → TV Manager"
@@ -212,6 +216,11 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
     # исходники deploy/waydroid/nostatusbar, сборка scripts/build-waydroid-overlay.sh
     sudo install -D -m 0644 "$REPO/deploy/waydroid/HomeTvNoStatusBar.apk" \
       /var/lib/waydroid/overlay/system/product/overlay/HomeTvNoStatusBar/HomeTvNoStatusBar.apk
+    # ARM-трансляция (VK Видео для ТВ — только ARM): архив libndk скачивается вручную,
+    # путь — HOME_TV_LIBNDK_ZIP (ссылка и md5 — в scripts/install-libndk.sh)
+    if [ -n "${HOME_TV_LIBNDK_ZIP:-}" ]; then
+      "$REPO/scripts/install-libndk.sh" "$HOME_TV_LIBNDK_ZIP"
+    fi
     sudo systemctl enable --now waydroid-container
     # все разрешения Android-приложениям — после каждой установки/обновления
     install_file "$REPO/deploy/systemd/system/home-tv-waydroid-grant.service" \
@@ -229,7 +238,7 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
     sudo systemctl daemon-reload
     sudo systemctl enable --now home-tv-waydroid-grant.path home-tv-waydroid-stop.path
     # Android общий для всех Android-плиток: служба home-tv-android (одно окно cage).
-    # APK (TV Launcher, RuStore TV, RUTUBE, Кинопоиск) — каталог HOME_TV_APK_DIR;
+    # APK (TV Launcher, RuStore TV, RUTUBE, Кинопоиск, VK Видео) — каталог HOME_TV_APK_DIR;
     # тот же скрипт ставит Android часовой пояс системы
     if [ -n "${HOME_TV_APK_DIR:-}" ]; then
       HOME_TV_USER="$TV_USER" "$REPO/scripts/install-android-apps.sh" "$HOME_TV_APK_DIR"

@@ -237,4 +237,17 @@
   LG webOS с версией Chrome нашего Chromium (`[vkvideo] user_agent`; с Tizen без версии
   Chrome сайт пишет «браузер устарел»), стрелки пульта двигают фокус по странице
   (`spatial_navigation` → `--enable-spatial-navigation`). Видео декодирует Chromium (VA-API).
+
+## 2026-12-06: VK Видео — Android TV-приложение через ARM-трансляцию
+
+- Сайт в Chromium с пульта неудобен. Плитка `vkvideo` теперь открывает `com.vk.tv` в
+  общем Android. Приложение собрано только под ARM: в оверлей Waydroid поставлена
+  libndk_translation (Google, из ChromeOS; сборка supremegamers для Android 13) своим
+  скриптом `scripts/install-libndk.sh` — те же шаги, что waydroid_script, без его
+  бинарника resetprop; md5 архива сверяется. Секция `[vkvideo]` в конфиге удалена;
+  поддержка `user_agent`/`spatial_navigation` в home-tv-chromium-app осталась.
+- Звук: WirePlumber запоминал «заглушено» по имени приложения (весь Android — «Waydroid»),
+  и новый поток Android-приложения начинался без звука после того, как менеджер заглушил
+  Android при уходе в фон. `node.stream.restore-props = false` (deploy/wireplumber).
+
 - Плитка «Android» всегда последняя в списке (менеджер, apps_list), как бы ни переставляли плитки.

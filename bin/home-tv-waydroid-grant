@@ -40,3 +40,10 @@ for pkg in $PKGS; do
     done
     echo "$pkg: выдано разрешений $n"
 done
+
+# пока выдавали разрешения, могли доставить ещё приложение (path-юнит не перезапускает
+# работающую службу) — список изменился, проходим заново
+NOW=$(sh_ pm list packages -3 | sed -n 's/^package://p' | tr -d '\r')
+if [ -z "$*" ] && [ -n "$NOW" ] && [ "$NOW" != "$ALL" ] && [ "${HOME_TV_GRANT_PASS:-0}" -lt 3 ]; then
+    HOME_TV_GRANT_PASS=$((${HOME_TV_GRANT_PASS:-0} + 1)) exec "$0"
+fi

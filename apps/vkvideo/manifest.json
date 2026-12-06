@@ -2,45 +2,43 @@
   "schema_version": 1,
   "id": "vkvideo",
   "name": "VK Видео",
-  "version": "0.4.0",
-  "category": "streaming",
+  "version": "0.5.0",
+  "category": "android",
   "kind": "app",
   "launch": {
     "argv": [
-      "/opt/home-tv/bin/home-tv-chromium-app",
-      "vkvideo"
+      "/opt/home-tv/bin/home-tv-waydroid",
+      "com.vk.tv"
     ]
   },
-  "adapter": "mpris",
+  "adapter": "waydroid",
   "capabilities": [
-    "pause",
-    "status",
     "focus",
     "back"
   ],
-  "input_profile": "remote",
+  "input_profile": "android",
   "icon": "icon.svg",
   "colors": [
     "#0077ff",
     "#001b3d"
   ],
-  "tagline": "VK Видео (vkvideo.ru) в Chromium, навигация стрелками",
+  "tagline": "VK Видео для Android TV (Waydroid, ARM-трансляция libndk)",
   "window": {
-    "wm_class": "home-tv-vkvideo",
+    "wm_class": "^N/A$",
+    "shared": true,
     "fullscreen": true,
-    "timeout_s": 45,
-    "process_match": "--class=home-tv-vkvideo( |$)"
+    "timeout_s": 30
   },
   "healthcheck": {
-    "binary": "/opt/home-tv/bin/home-tv-chromium-app"
+    "binary": "/var/lib/home-tv/android/com.vk.tv"
   },
   "settings_schema": {},
   "install": {
-    "hint": "flatpak org.chromium.Chromium (Flathub)",
+    "hint": "VK Видео для Android TV (com.vk.tv) с официального лендинга VK; нужна ARM-трансляция (scripts/install-libndk.sh)",
     "status": "installed",
-    "source": "vkvideo.ru в Chromium (Flathub), режим киоска, профиль home-tv-profiles/vkvideo; Android TV-версия только под ARM"
+    "source": "Android TV-версия VK Видео (com.vk.tv, только ARM) в Waydroid через libndk_translation"
   },
   "media": {
-    "match": "^Chromium$|org\\.chromium\\.Chromium"
+    "match": "(?i)waydroid|android"
   }
 }
