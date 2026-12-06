@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Home TV: кнопка «Назад» пульта (Esc/Backspace).
+     В меню и списках — на уровень вверх (по умолчанию Esc в Kodi ведёт в главное меню).
+     При просмотре — остановить воспроизведение, а не оставлять фильм играть в фоне. -->
+<keymap>
+  <global>
+    <keyboard>
+      <escape>Back</escape>
+    </keyboard>
+  </global>
+  <FullscreenVideo>
+    <keyboard>
+      <escape>Stop</escape>
+      <backspace>Stop</backspace>
+    </keyboard>
+  </FullscreenVideo>
+  <FullscreenLiveTV>
+    <keyboard>
+      <escape>Stop</escape>
+      <backspace>Stop</backspace>
+    </keyboard>
+  </FullscreenLiveTV>
+  <Visualisation>
+    <keyboard>
+      <escape>Stop</escape>
+      <backspace>Stop</backspace>
+    </keyboard>
+  </Visualisation>
+</keymap>

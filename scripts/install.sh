@@ -175,6 +175,9 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
   sudo -u "$TV_USER" mkdir -p "$TV_HOME/.var/app/org.libretro.RetroArch/config/retroarch"
   install_file "$REPO/deploy/retroarch/home-tv.cfg" \
     "$TV_HOME/.var/app/org.libretro.RetroArch/config/retroarch/home-tv.cfg" 0644 "$TV_USER"
+  # Kodi: «Назад» пульта — на уровень вверх в меню, остановка при просмотре
+  install_file "$REPO/deploy/kodi/home-tv.xml" \
+    "$TV_HOME/.var/app/tv.kodi.Kodi/data/userdata/keymaps/home-tv.xml" 0644 "$TV_USER"
   # Plex HTPC: аппаратное декодирование (VA-API). Скрипт /app/bin/Plex жёстко задаёт
   # LIBVA_DRIVERS_PATH=/app/lib/dri, где драйвера нет. Делаем копию скрипта с путём к
   # iHD из расширения org.freedesktop.Platform.VAAPI.Intel; манифест запускает её через
