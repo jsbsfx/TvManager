@@ -30,6 +30,9 @@ Window {
     property int topIndex: 0           // 0 — настройки, 1 — питание
     property string movingId: ""
     property real tilt: 0
+    // Прокрутка страницы: на экране помещаются 2 ряда под Top Shelf; ниже — сдвигаем всё вверх.
+    readonly property int currentRow: Math.floor(Math.max(0, grid.currentIndex) / grid.columns)
+    readonly property real pageShift: Math.max(0, currentRow - 1) * grid.cellHeight
 
     function focusZone(z) {
         zone = z
@@ -92,7 +95,10 @@ Window {
     // ---------- Top Shelf ----------
     Item {
         id: shelf
-        x: 96; y: 64
+        x: 96; y: 64 - pageShift
+        opacity: pageShift > 0 ? 0.0 : 1.0
+        Behavior on y { NumberAnimation { duration: theme.dur * 1.6; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: theme.dur } }
         width: parent.width - 192; height: 420
 
         Column {
@@ -186,19 +192,16 @@ Window {
         id: grid
         focus: true
         x: 96 - 22
-        y: 500
+        y: 500 - pageShift
+        Behavior on y { NumberAnimation { duration: theme.dur * 1.6; easing.type: Easing.OutCubic } }
         width: parent.width - 192 + 44
-        height: parent.height - y
+        height: Math.ceil(count / columns) * cellHeight + 60
         cellWidth: 344; cellHeight: 262
         model: apps
         clip: false
         interactive: false
         keyNavigationEnabled: false
         highlightFollowsCurrentItem: false
-        preferredHighlightBegin: 30
-        preferredHighlightEnd: 300
-        highlightRangeMode: GridView.ApplyRange
-        highlightMoveDuration: theme.dur * 1.5
         readonly property int columns: Math.max(1, Math.floor(width / cellWidth))
 
         delegate: Item {
