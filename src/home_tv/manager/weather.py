@@ -170,7 +170,9 @@ class Weather:
                 self._meteo_at = time.monotonic()
             except Exception as exc:  # сеть недоступна — оставляем прошлые данные
                 log.info("Open-Meteo недоступен: %s", type(exc).__name__)
-                self._meteo_at = time.monotonic() - meteo_every + 120  # повтор через 2 мин
+                # пока данных нет (сеть ещё поднимается после загрузки) — повтор на следующем цикле,
+                # иначе через 2 минуты
+                self._meteo_at = None if not self._meteo else time.monotonic() - meteo_every + 120
         token = load_secrets().get("home_assistant_token")
         if token and self.config.get("home_assistant.url"):
             try:
@@ -188,4 +190,5 @@ class Weather:
                 data = await self.refresh()
                 if {k: v for k, v in data.items() if k != "updated"} != before:
                     await self.emit("weather", data)
-            await asyncio.sleep(float(self.config.get("home_assistant.refresh_s", 60)))
+            incomplete = not self._meteo or (bool(load_secrets().get("home_assistant_token")) and not self._ha)
+            await asyncio.sleep(15.0 if incomplete else float(self.config.get("home_assistant.refresh_s", 60)))
