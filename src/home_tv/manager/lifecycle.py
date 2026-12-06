@@ -477,6 +477,14 @@ class Lifecycle:
         for rt in self.runtimes.values():
             playing = (rt.manifest.id in open_ids and not rt.muted_by_manager
                        and any(audio.stream_matches(s, rt.all_pids(), rt.manifest.media_match) for s in streams))
+            if playing and rt.manifest.adapter in ("mpris", "kodi"):
+                # Chromium/Electron держат звуковой выход открытым и без воспроизведения (Lampa —
+                # всегда). У таких приложений звук считаем только при плеере в состоянии Playing.
+                try:
+                    st = (await get_adapter(rt.manifest.adapter).status(rt)).get("playback", "")
+                except Exception:  # noqa: BLE001
+                    st = ""
+                playing = st == "Playing"
             if playing != rt.audio_playing:
                 rt.audio_playing = playing
                 await self.emit("app.state", rt.public())
