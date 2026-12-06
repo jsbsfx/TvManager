@@ -7,8 +7,10 @@
   "kind": "app",
   "launch": {
     "argv": [
-      "retroarch",
-      "--fullscreen"
+      "flatpak",
+      "run",
+      "org.libretro.RetroArch",
+      "--appendconfig=~/.var/app/org.libretro.RetroArch/config/retroarch/home-tv.cfg"
     ]
   },
   "adapter": "retroarch",
@@ -28,11 +30,12 @@
     "fullscreen": true
   },
   "healthcheck": {
-    "binary": "retroarch"
+    "binary": "/var/lib/flatpak/app/org.libretro.RetroArch"
   },
   "settings_schema": {},
   "install": {
-    "hint": "RetroArch",
-    "status": "not_installed"
+    "hint": "flatpak org.libretro.RetroArch (Flathub)",
+    "status": "installed",
+    "source": "flatpak org.libretro.RetroArch (Flathub)"
   }
 }

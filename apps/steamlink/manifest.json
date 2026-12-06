@@ -32,7 +32,8 @@
   },
   "settings_schema": {},
   "install": {
-    "hint": "flatpak com.valvesoftware.SteamLink",
-    "status": "not_installed"
+    "hint": "flatpak com.valvesoftware.SteamLink (Flathub)",
+    "status": "installed",
+    "source": "flatpak com.valvesoftware.SteamLink (Flathub)"
   }
 }

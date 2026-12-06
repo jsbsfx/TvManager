@@ -156,9 +156,10 @@ log "Готово. Диагностика: home-tv-doctor"
 # Plex HTPC: официальный snap от Plex, Inc. (на Flathub — более старая сборка на runtime 23.08).
 # YouTube: VacuumTube и Red с Flathub (сравнение клиентов — docs/research.md).
 if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
-  log "Приложения из Flathub: Plex HTPC, YouTube (VacuumTube), Chromium (Lampa)"
+  log "Приложения из Flathub: Plex HTPC, YouTube, Chromium (Lampa), Steam Link, RetroArch, Kodi"
   sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-  sudo flatpak install -y --noninteractive flathub tv.plex.PlexHTPC rocks.shy.VacuumTube org.chromium.Chromium
+  sudo flatpak install -y --noninteractive flathub tv.plex.PlexHTPC rocks.shy.VacuumTube org.chromium.Chromium \
+    com.valvesoftware.SteamLink org.libretro.RetroArch tv.kodi.Kodi
   # Chromium (киоск веб-приложений): политики через расширение Flatpak
   # org.chromium.Chromium.Policy. HttpsOnlyMode=disallowed — Lampa открывается по HTTP
   # (TLS к lampa.mx у провайдера обрывается), иначе Chromium показывает предупреждение.
@@ -168,6 +169,10 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
   EXT_DST="$TV_HOME/.var/app/org.chromium.Chromium/home-tv-extensions/exit"
   sudo -u "$TV_USER" mkdir -p "$EXT_DST"
   sudo rsync -a --delete --chown="$TV_USER:$TV_USER" "$REPO/deploy/chromium/exit-ext/" "$EXT_DST/"
+  # RetroArch: раскладка пульта (deploy/retroarch/home-tv.cfg подключается через --appendconfig)
+  sudo -u "$TV_USER" mkdir -p "$TV_HOME/.var/app/org.libretro.RetroArch/config/retroarch"
+  install_file "$REPO/deploy/retroarch/home-tv.cfg" \
+    "$TV_HOME/.var/app/org.libretro.RetroArch/config/retroarch/home-tv.cfg" 0644 "$TV_USER"
   # Plex HTPC: аппаратное декодирование (VA-API). Скрипт /app/bin/Plex жёстко задаёт
   # LIBVA_DRIVERS_PATH=/app/lib/dri, где драйвера нет. Делаем копию скрипта с путём к
   # iHD из расширения org.freedesktop.Platform.VAAPI.Intel; манифест запускает её через

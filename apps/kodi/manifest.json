@@ -7,7 +7,9 @@
   "kind": "app",
   "launch": {
     "argv": [
-      "kodi"
+      "flatpak",
+      "run",
+      "tv.kodi.Kodi"
     ]
   },
   "adapter": "kodi",
@@ -29,11 +31,12 @@
     "fullscreen": true
   },
   "healthcheck": {
-    "binary": "kodi"
+    "binary": "/var/lib/flatpak/app/tv.kodi.Kodi"
   },
   "settings_schema": {},
   "install": {
-    "hint": "apt kodi",
-    "status": "not_installed"
+    "hint": "flatpak tv.kodi.Kodi (Flathub)",
+    "status": "installed",
+    "source": "flatpak tv.kodi.Kodi (Flathub)"
   }
 }
