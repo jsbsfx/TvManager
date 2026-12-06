@@ -248,7 +248,18 @@ Window {
                 tv.setUi("order", ids)
             }
             currentIndex = target
+            selectedId = movingId !== "" ? movingId : (apps[target] ? apps[target].id : "")
             return true
+        }
+
+        // Список приложений приходит заново при каждой смене состояния (запуск, фон);
+        // GridView при новой модели сбрасывает выделение на первую плитку — возвращаем его по id.
+        property string selectedId: ""
+        onModelChanged: Qt.callLater(restoreSelection)
+        function restoreSelection() {
+            if (selectedId === "") return
+            for (var i = 0; i < apps.length; i++)
+                if (apps[i].id === selectedId) { currentIndex = i; return }
         }
 
         Keys.onLeftPressed: { tilt = -1; moveBy(-1) }
