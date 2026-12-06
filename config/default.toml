@@ -44,7 +44,10 @@ dirs = ["/opt/home-tv/apps", "~/.local/share/home-tv/apps"]
 background_policy = "unload"
 unload_after_min = 30
 # id приложений, которые никогда не закрываются автоматически
-keep_alive = []
+# YouTube остаётся открытым в фоне: на него транслируют с телефона («Смотреть на ТВ»)
+keep_alive = ["youtube"]
+# приложение в фоне, поставленное на паузу, само начало играть (трансляция) — вывести на экран
+wake_on_play = true
 window_timeout_s = 45
 stop_timeout_s = 8
 crash_retries = 2

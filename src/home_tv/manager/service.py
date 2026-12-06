@@ -39,6 +39,7 @@ class Manager:
             unload_after_s=(60.0 * float(config.get("apps.unload_after_min", 0))
                             if config.get("apps.background_policy", "keep") == "unload" else 0.0),
             keep_alive=list(config.get("apps.keep_alive", [])),
+            wake_on_play=bool(config.get("apps.wake_on_play", True)),
         )
         self.weather = Weather(config, self.broadcast)
         self._power_key_at = 0.0
@@ -246,6 +247,10 @@ class Manager:
         os.chmod(path, 0o600)
         log.info("TV Manager %s слушает %s, модулей: %d, отклонено: %d",
                  __version__, path, len(self.registry.apps), len(self.registry.errors))
+        try:
+            await self.lifecycle.adopt_running(list(self.registry.apps.values()))
+        except Exception:
+            log.exception("ошибка подхвата запущенных приложений")
         asyncio.create_task(self.lifecycle.monitor())
         asyncio.create_task(self.weather.loop())
         asyncio.create_task(self.airplay_loop())

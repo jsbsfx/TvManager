@@ -46,6 +46,7 @@ class AppRuntime:
     started_at: float = 0.0
     muted_by_manager: bool = False
     background_since: float | None = None  # monotonic: когда ушло в фон
+    last_playback: str = ""  # статус MPRIS при прошлом опросе в фоне
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     known_pids: set[int] = field(default_factory=set)
 
@@ -82,7 +83,8 @@ Emit = Callable[[str, dict], Awaitable[None]]
 class Lifecycle:
     def __init__(self, emit: Emit, window_timeout: float = 45.0, stop_timeout: float = 8.0,
                  crash_retries: int = 2, launcher_title: str = "^Home TV$",
-                 unload_after_s: float = 0.0, keep_alive: list[str] | None = None):
+                 unload_after_s: float = 0.0, keep_alive: list[str] | None = None,
+                 wake_on_play: bool = True):
         self.emit = emit
         self.window_timeout = window_timeout
         self.stop_timeout = stop_timeout
@@ -90,6 +92,7 @@ class Lifecycle:
         self.launcher_title = launcher_title
         self.unload_after_s = unload_after_s  # 0 — не выгружать
         self.keep_alive = set(keep_alive or [])
+        self.wake_on_play_enabled = wake_on_play
         self.runtimes: dict[str, AppRuntime] = {}
         self.foreground: str | None = None  # None = лаунчер
 
@@ -256,6 +259,7 @@ class Lifecycle:
             n = await audio.mute_streams(rt.all_pids(), True, rt.manifest.media_match)
             rt.muted_by_manager = n > 0
         rt.background_since = time.monotonic()
+        rt.last_playback = "Paused" if paused else ""
         await self._set(rt, State.BACKGROUND)
         return {"paused": paused, "muted": rt.muted_by_manager}
 
@@ -335,6 +339,69 @@ class Lifecycle:
             unloaded.append(m.id)
         return unloaded
 
+    # ---------- подхват уже запущенных ----------
+    async def adopt_running(self, manifests: list[Manifest]) -> list[str]:
+        """После перезапуска менеджера находит окна уже открытых приложений, чтобы
+        выгрузка, пауза по Home и пробуждение по воспроизведению работали и для них."""
+        active = await windows.active_window_id()
+        all_wins = await windows.list_windows()
+        adopted = []
+        for m in manifests:
+            if m.kind == "service" or not m.window.get("wm_class"):
+                continue
+            found = windows.match(all_wins, m.window["wm_class"], m.window.get("title"))
+            if not found:
+                continue
+            rt = self.runtime(m)
+            if rt.state not in (State.STOPPED, State.FAILED):
+                continue
+            rt.window_id = found[-1].wid
+            rt.all_pids()
+            is_active = active is not None and int(active, 16) == int(rt.window_id, 16)
+            if is_active:
+                self.foreground = m.id
+                await self._set(rt, State.FOREGROUND)
+            else:
+                rt.background_since = time.monotonic()
+                try:
+                    rt.last_playback = (await get_adapter(m.adapter).status(rt)).get("playback", "")
+                except Exception:
+                    rt.last_playback = ""
+                await self._set(rt, State.BACKGROUND)
+            adopted.append(m.id)
+        if adopted:
+            log.info("подхвачены уже запущенные приложения: %s", ", ".join(adopted))
+        return adopted
+
+    # ---------- пробуждение по воспроизведению ----------
+    async def wake_on_play(self) -> str | None:
+        """Фоновое приложение, поставленное на паузу менеджером, само начало играть
+        (трансляция с телефона на YouTube и т.п.) — выводим его на экран.
+
+        Срабатывает только на переход Paused → Playing у приложений с MPRIS и явной
+        паузой; заглушённые (без подтверждённой паузы) не учитываются, т.к. играют всегда.
+        """
+        if not self.wake_on_play_enabled:
+            return None
+        for rt in list(self.runtimes.values()):
+            m = rt.manifest
+            if (rt.state != State.BACKGROUND or rt.muted_by_manager or m.adapter != "mpris"
+                    or "pause" not in m.capabilities):
+                continue
+            try:
+                status = (await get_adapter(m.adapter).status(rt)).get("playback", "")
+            except Exception:
+                log.exception("адаптер %s: ошибка status", m.adapter)
+                continue
+            prev, rt.last_playback = rt.last_playback, status
+            if status == "Playing" and prev in ("Paused", "Stopped"):
+                log.info("%s: воспроизведение началось в фоне — вывожу на экран", m.id)
+                async with rt.lock:
+                    await self.bring_to_front(rt)
+                await self.emit("toast", {"message": f"{m.name}: воспроизведение"})
+                return m.id
+        return None
+
     # ---------- монитор ----------
     async def monitor(self, interval: float = 2.0) -> None:
         """Сверяет состояния с реальными окнами/процессами (окна, закрытые пользователем)."""
@@ -344,6 +411,10 @@ class Lifecycle:
                 await self.unload_idle()
             except Exception:
                 log.exception("ошибка выгрузки простаивающих приложений")
+            try:
+                await self.wake_on_play()
+            except Exception:
+                log.exception("ошибка проверки фонового воспроизведения")
             for rt in list(self.runtimes.values()):
                 if rt.state in (State.FOREGROUND, State.BACKGROUND, State.RUNNING) and rt.proc is None:
                     if not rt.all_pids() and not await self._find_window(rt):

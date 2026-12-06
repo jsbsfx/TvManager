@@ -386,3 +386,42 @@ def test_airplay_watcher(tmp_path, monkeypatch):
     for _ in range(airplay_watch.END_POLLS):
         asyncio.run(w.poll())
     assert events == ["start", "end"]
+
+
+def test_wake_on_play(tmp_path):
+    from home_tv.manager.lifecycle import Lifecycle, State
+
+    events = []
+
+    async def emit(name, data):
+        events.append(name)
+    lc = Lifecycle(emit)
+    status = {"yt": "Paused", "muted": "Playing"}
+
+    class FakeAdapter:
+        async def status(self, rt):
+            return {"playback": status[rt.manifest.id]}
+    import home_tv.manager.lifecycle as lcmod
+    orig = lcmod.get_adapter
+    lcmod.get_adapter = lambda _n: FakeAdapter()
+    fronted = []
+
+    async def fake_front(rt):
+        fronted.append(rt.manifest.id)
+        rt.state = State.FOREGROUND
+    lc.bring_to_front = fake_front
+    try:
+        for app_id in ("yt", "muted"):
+            rt = lc.runtime(parse_manifest(good(app_id, adapter="mpris", capabilities=["pause"]), tmp_path / app_id))
+            rt.state = State.BACKGROUND
+            rt.last_playback = "Paused"
+        lc.runtimes["muted"].muted_by_manager = True
+        assert asyncio.run(lc.wake_on_play()) is None  # всё ещё на паузе
+        status["yt"] = "Playing"
+        assert asyncio.run(lc.wake_on_play()) == "yt" and fronted == ["yt"] and "toast" in events
+        lc.wake_on_play_enabled = False
+        lc.runtimes["yt"].state = State.BACKGROUND
+        lc.runtimes["yt"].last_playback = "Paused"
+        assert asyncio.run(lc.wake_on_play()) is None
+    finally:
+        lcmod.get_adapter = orig
