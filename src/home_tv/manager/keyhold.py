@@ -86,8 +86,10 @@ class HoldDetector:
 class BackHold:
     def __init__(self, on_hint: Callable[[], Awaitable[object]], on_hold: Callable[[], Awaitable[object]],
                  hint_s: float = HINT_S, hold_s: float = HOLD_S,
-                 on_cancel: Callable[[], Awaitable[object]] | None = None):
+                 on_cancel: Callable[[], Awaitable[object]] | None = None,
+                 on_press: Callable[[], Awaitable[object]] | None = None):
         self.actions = (on_hint, on_hold)
+        self.on_press = on_press     # короткое нажатие: первое событие, без автоповтора
         self.on_cancel = on_cancel   # отпустили после подсказки, но до закрытия
         self.det = HoldDetector((hint_s, hold_s))
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -164,6 +166,8 @@ class BackHold:
             was_down = self.det.down_at is not None
             self.det.press(time.monotonic())
             if not was_down:
+                if self.on_press:
+                    asyncio.ensure_future(self._fire(self.on_press))
                 self._schedule()
         else:
             if self.on_cancel and 0 < self.det.reached < len(self.det.stages):

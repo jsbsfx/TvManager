@@ -715,3 +715,15 @@ def test_android_tiles_share_one_window():
     for m in android:
         assert m.window.get("shared") is True and m.window["wm_class"] == "^N/A$"
         assert m.launch[0] == "/opt/home-tv/bin/home-tv-waydroid"
+
+
+def test_android_front(tmp_path):
+    from home_tv.manager.service import android_front
+    for pid, cmd, adj in (("10", b"com.tvlauncher\0", "0"), ("11", b"ru.rutube.app\0", "900")):
+        d = tmp_path / pid
+        d.mkdir()
+        (d / "cmdline").write_bytes(cmd)
+        (d / "oom_score_adj").write_text(adj + "\n")
+    assert android_front("com.tvlauncher", tmp_path)
+    assert not android_front("ru.rutube.app", tmp_path)
+    assert not android_front("ru.kinopoisk.tv", tmp_path)

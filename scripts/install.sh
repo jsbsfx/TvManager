@@ -194,10 +194,11 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
     sudo modprobe binder_linux devices=binder,hwbinder,vndbinder
     # образ LineageOS 20 без сервисов Google; waydroid сам сверяет SHA-256 с OTA ota.waydro.id
     [ -f /var/lib/waydroid/images/system.img ] || sudo waydroid init -s VANILLA
-    # плотность 280 (между 240 и 320 — подобрана на ТВ);
+    # плотность 300: при 280 «наименьшая ширина» 617dp > 600dp, и ТВ-приложения
+    # (Кинопоиск) включают планшетный интерфейс; 300 → 576dp, крупнее 280 всего на 7 %;
     # qemu.hw.mainkeys=1 — без экранной панели «Назад/Домой» (кнопки есть на пульте)
     WD_CFG=/var/lib/waydroid/waydroid.cfg WD_CHANGED=0
-    for prop in "ro.sf.lcd_density = 280" "qemu.hw.mainkeys = 1"; do
+    for prop in "ro.sf.lcd_density = 300" "qemu.hw.mainkeys = 1"; do
       if ! sudo grep -qx "$prop" "$WD_CFG"; then
         sudo sed -i "/^${prop%% *} =/d; /^\[properties\]/a $prop" "$WD_CFG"; WD_CHANGED=1
       fi

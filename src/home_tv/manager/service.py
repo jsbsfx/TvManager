@@ -28,6 +28,22 @@ from .weather import Weather
 
 log = logging.getLogger("home_tv.manager")
 
+ANDROID_HOME = "com.tvlauncher"   # домашний экран Android (bin/home-tv-waydroid: HOME_PKG)
+
+
+def android_front(package: str, proc: Path = Path("/proc")) -> bool:
+    """Android-приложение на переднем плане: oom_score_adj его процесса (имя = пакет) равен 0."""
+    want = package.encode()
+    for d in proc.iterdir():
+        if not d.name.isdigit():
+            continue
+        try:
+            if (d / "cmdline").read_bytes().rstrip(b"\0") == want:
+                return (d / "oom_score_adj").read_text().strip() == "0"
+        except OSError:
+            continue
+    return False
+
 
 class Manager:
     def __init__(self, config: Config):
@@ -51,7 +67,8 @@ class Manager:
         self.weather = Weather(config, self.broadcast)
         self.pointer = Pointer()
         self.back_hold = BackHold(self._close_hint, self.close_foreground,
-                                  on_cancel=lambda: self.broadcast("toast.hide", {}))
+                                  on_cancel=lambda: self.broadcast("toast.hide", {}),
+                                  on_press=self._back_pressed)
         self._display_pending: dict | None = None
         self._display_available: list[str] | None = None
         self._power_key_at = 0.0
@@ -163,6 +180,17 @@ class Manager:
         """Удержание «Назад» 1 с: подсказка (только когда на экране приложение)."""
         if self.lifecycle.foreground in self.registry.apps:
             await self.broadcast("toast", {"message": "Удерживайте, чтобы закрыть приложение"})
+
+    async def _back_pressed(self) -> None:
+        """«Назад» на домашнем экране Android (TV Launcher) — в наш лаунчер: сам он «Назад»
+        не обрабатывает, и из плитки «Android» иначе не выйти. Проверка в момент нажатия:
+        «Назад» внутри приложения выводит на этот экран — это ещё не выход."""
+        cur = self.lifecycle.foreground
+        rt = self.lifecycle.runtimes.get(cur) if cur else None
+        if not rt or not rt.shared_window or not android_front(ANDROID_HOME):
+            return
+        log.info("«Назад» на домашнем экране Android — в лаунчер")
+        await self.home_pressed()
 
     async def close_foreground(self) -> dict:
         """Долгое «Назад»: закрыть приложение на экране и вернуться в лаунчер."""
