@@ -34,7 +34,7 @@ def test_all_repo_manifests_valid():
     reg = Registry([REPO / "apps"])
     reg.scan()
     assert not reg.errors, reg.errors
-    assert len(reg.apps) == 12
+    assert len(reg.apps) == 11
     assert {"plex", "youtube", "kodi", "retroarch", "airplay", "vkvideo-atv"} <= set(reg.apps)
 
 

@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
   "id": "hdrezka-atv",
-  "name": "HDRezka ATV",
+  "name": "HDRezka",
   "version": "0.1.0",
   "category": "android",
   "kind": "app",
   "launch": {
     "argv": [
-      "home-tv-waydroid-launch",
-      "hdrezka-atv"
+      "/opt/home-tv/bin/home-tv-waydroid",
+      "com.falcofemoralis.hdrezkaapp"
     ]
   },
   "adapter": "waydroid",
@@ -24,15 +24,21 @@
   ],
   "tagline": "HDRezka для Android TV (Waydroid)",
   "window": {
-    "wm_class": "[Ww]aydroid",
-    "fullscreen": true
+    "wm_class": "^home-tv-no-class$",
+    "title": "^(Waydroid|HDrezka App)$",
+    "fullscreen": true,
+    "timeout_s": 90
   },
   "healthcheck": {
-    "binary": "~/.local/share/home-tv/android/hdrezka-atv.ready"
+    "binary": "/usr/bin/waydroid"
   },
   "settings_schema": {},
   "install": {
-    "hint": "нужен APK от владельца",
-    "status": "not_installed"
+    "hint": "APK HDrezka App 2.2.5 с hdrezka.app (SHA-256 c2641554…8f72) в Waydroid",
+    "status": "installed",
+    "source": "Android-приложение HDrezka App (com.falcofemoralis.hdrezkaapp) в Waydroid"
+  },
+  "media": {
+    "match": "(?i)waydroid|android"
   }
 }

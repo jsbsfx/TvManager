@@ -1,0 +1,8 @@
+#!/bin/sh
+# Home TV: Android-приложение через Waydroid. Waydroid работает только под Wayland,
+# поэтому внутри X11 запускается cage (киоск-композитор Wayland) во весь экран,
+# в нём — интерфейс Android, затем нужное приложение.
+#   home-tv-waydroid [пакет]
+# внутри cage DISPLAY указывает на его Xwayland; окно cage ищем на основном X
+export HOME_TV_X_DISPLAY="${DISPLAY:-:0}"
+exec cage -d -- /opt/home-tv/bin/home-tv-waydroid-inner "$@"
