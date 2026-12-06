@@ -4,12 +4,28 @@
 # не нажать). Запускается от root службой home-tv-waydroid-grant.path при каждом
 # изменении списка пакетов Android (установка/обновление приложения).
 #   home-tv-waydroid-grant [пакет...]   — без аргументов: все сторонние приложения
+# Заодно обновляет метки установленных приложений в /var/lib/home-tv/android.
 set -u
 sh_() { waydroid shell -- "$@" 2>/dev/null; }
 sh_ getprop sys.boot_completed | grep -q 1 || exit 0   # Android не запущен — выдадим при следующем изменении
 
-PKGS="$*"
-[ -n "$PKGS" ] || PKGS=$(sh_ pm list packages -3 | sed -n 's/^package://p' | tr -d '\r')
+ALL=$(sh_ pm list packages -3 | sed -n 's/^package://p' | tr -d '\r')
+[ -n "$ALL" ] || exit 0
+
+# метки установленных приложений: по ним лаунчер показывает Android-плитки установленными
+# (healthcheck.binary = /var/lib/home-tv/android/<пакет>)
+MARK=/var/lib/home-tv/android
+mkdir -p "$MARK"
+for f in "$MARK"/*; do
+    [ -e "$f" ] || continue
+    echo "$ALL" | grep -qx "$(basename "$f")" || rm -f "$f"
+done
+for pkg in $ALL; do
+    case "$pkg" in *[!A-Za-z0-9._]*|"") continue ;; esac
+    [ -e "$MARK/$pkg" ] || touch "$MARK/$pkg"
+done
+
+PKGS="${*:-$ALL}"
 for pkg in $PKGS; do
     case "$pkg" in *[!A-Za-z0-9._]*|"") continue ;; esac
     perms=$(sh_ dumpsys package "$pkg" | sed -n '/requested permissions:/,/install permissions:/p' |

@@ -1,0 +1,12 @@
+[Unit]
+Description=Home TV — Android (Waydroid) в окне cage, общий для Android-плиток
+# запускается по требованию плиткой (home-tv-waydroid), живёт до конца сеанса
+PartOf=home-tv-session.target
+After=home-tv-manager.service
+
+[Service]
+Type=simple
+ExecStart=/opt/home-tv/bin/home-tv-waydroid-host
+ExecStopPost=-/usr/bin/waydroid session stop
+Restart=on-failure
+RestartSec=3

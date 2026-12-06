@@ -1,26 +1,65 @@
 #!/bin/sh
-# Home TV: Android-приложение через Waydroid. Waydroid работает только под Wayland,
-# поэтому внутри X11 запускается cage (киоск-композитор Wayland) во весь экран,
-# в нём — интерфейс Android, затем нужное приложение.
+# Home TV: Android-плитка. Android общий (home-tv-android.service, одно окно cage);
+# этот процесс — «представитель» приложения для менеджера:
+#   - поднимает общий Android, если он ещё не запущен;
+#   - выводит пакет на передний план Android (повторяет, пока Android догружается);
+#   - живёт, пока приложение открыто; завершается, когда из него вышли на рабочий стол
+#     Android («Назад» на главном экране приложения) или процесс приложения исчез;
+#   - SIGUSR1 — снова вывести приложение вперёд (менеджер переключился на эту плитку);
+#   - SIGTERM — закрыть: Android уходит на рабочий стол, процесс завершается.
+# Какое приложение Android на переднем плане, видно с хоста: у него oom_score_adj = 0.
 #   home-tv-waydroid [пакет]   — без пакета: рабочий стол Android (TV Launcher)
-# Android один на всех: если открыто другое Android-приложение, его cage закрывается
-# (менеджер увидит, что то приложение остановлено).
-for pid in $(pgrep -x cage); do
-    case "$(tr '\0' ' ' < /proc/$pid/cmdline 2>/dev/null)" in
-        *home-tv-waydroid-inner*) kill "$pid" 2>/dev/null ;;
-    esac
-done
+HOME_PKG=com.tvlauncher
+PKG="${1:-$HOME_PKG}"
+case "$PKG" in *[!A-Za-z0-9._]*) echo "недопустимый пакет: $PKG" >&2; exit 2 ;; esac
+STATE="${XDG_RUNTIME_DIR:-/tmp}/home-tv"
+FRONT="$STATE/android-front"   # пакет, последним бывший на переднем плане Android
+mkdir -p "$STATE"
+log() { logger -t home-tv-waydroid -- "$*" 2>/dev/null; }
+
+adj() {  # adj <пакет> — oom_score_adj его процесса (пусто — процесса нет)
+    p=$(pgrep -f "^$1\$" | head -1)
+    [ -n "$p" ] && cat "/proc/$p/oom_score_adj" 2>/dev/null
+}
+is_front() { [ "$(adj "$1")" = 0 ]; }
+bring() { waydroid app launch "$PKG" >/dev/null 2>&1; }
+nap() { sleep "$1" & wait $!; }   # sleep, прерываемый сигналами (trap срабатывает сразу)
+
+trap 'bring' USR1
+trap 'waydroid app launch "$HOME_PKG" >/dev/null 2>&1; exit 0' TERM INT
+
+systemctl --user start home-tv-android.service
+
+# Android грузится до минуты: ждём, пока в списке приложений появится пакет
 i=0
-while pgrep -f "waydroid show-full-ui" >/dev/null && [ "$i" -lt 20 ]; do i=$((i + 1)); sleep 0.5; done
-# Сессия Android привязана к дисплею Wayland своего cage. Осталась от закрытого окна —
-# новый cage к ней не подключится, а Android зависнет в ожидании графики: останавливаем.
-if waydroid status 2>/dev/null | grep -q "Session:.*RUNNING"; then
-    waydroid session stop >/dev/null 2>&1
-    i=0
-    while waydroid status 2>/dev/null | grep -q "Session:.*RUNNING" && [ "$i" -lt 20 ]; do
-        i=$((i + 1)); sleep 0.5
-    done
-fi
-# внутри cage DISPLAY указывает на его Xwayland; окно cage ищем на основном X
-export HOME_TV_X_DISPLAY="${DISPLAY:-:0}"
-exec cage -d -- /opt/home-tv/bin/home-tv-waydroid-inner "$@"
+until waydroid app list 2>/dev/null | grep -qx "packageName: $PKG"; do
+    i=$((i + 1))
+    if [ "$i" -gt 150 ]; then log "$PKG: Android не готов или приложение не установлено"; exit 3; fi
+    nap 1
+done
+
+# вывести вперёд; пока Android догружается, запуск может потеряться — повторяем
+i=0
+until is_front "$PKG"; do
+    [ $((i % 5)) -eq 0 ] && bring
+    i=$((i + 1))
+    if [ "$i" -gt 60 ]; then log "$PKG: не вышло на передний план"; break; fi
+    nap 1
+done
+echo "$PKG" > "$FRONT"
+log "открыто $PKG"
+
+away=0
+while :; do
+    if is_front "$PKG"; then
+        echo "$PKG" > "$FRONT"; away=0
+    elif [ "$PKG" != "$HOME_PKG" ] && [ -z "$(adj "$PKG")" ]; then
+        away=$((away + 1))                      # процесс приложения исчез
+    elif [ "$PKG" != "$HOME_PKG" ] && is_front "$HOME_PKG" && [ "$(cat "$FRONT" 2>/dev/null)" = "$PKG" ]; then
+        away=$((away + 1))                      # вышли из него на рабочий стол Android
+    else
+        away=0                                  # впереди другое Android-приложение
+    fi
+    if [ "$away" -ge 4 ]; then log "закрыто $PKG"; exit 0; fi
+    nap 0.5
+done

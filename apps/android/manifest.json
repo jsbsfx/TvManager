@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "android",
   "name": "Android",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "category": "android",
   "kind": "app",
   "launch": {
@@ -23,10 +23,10 @@
   ],
   "tagline": "Android-приложения: TV Launcher, RuStore",
   "window": {
-    "wm_class": "^home-tv-no-class$",
-    "title": "^(wlroots - .*|Waydroid|TV Launcher|RuStore.*)$",
+    "wm_class": "^N/A$",
+    "shared": true,
     "fullscreen": true,
-    "timeout_s": 90
+    "timeout_s": 30
   },
   "healthcheck": {
     "binary": "/usr/bin/waydroid"

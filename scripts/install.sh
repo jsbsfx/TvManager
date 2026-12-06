@@ -217,7 +217,11 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
     rm -f "$WD_TMP"
     sudo systemctl daemon-reload
     sudo systemctl enable --now home-tv-waydroid-grant.path
-    # APK ставятся в запущенный Android: waydroid app install <файл> (см. README, «Android-приложения»)
+    # Android общий для всех Android-плиток: служба home-tv-android (одно окно cage).
+    # APK (TV Launcher, RuStore TV, RUTUBE, Кинопоиск) — каталог HOME_TV_APK_DIR
+    if [ -n "${HOME_TV_APK_DIR:-}" ]; then
+      HOME_TV_USER="$TV_USER" "$REPO/scripts/install-android-apps.sh" "$HOME_TV_APK_DIR"
+    fi
   fi
   # RetroArch: раскладка пульта (deploy/retroarch/home-tv.cfg подключается через --appendconfig)
   sudo -u "$TV_USER" mkdir -p "$TV_HOME/.var/app/org.libretro.RetroArch/config/retroarch"

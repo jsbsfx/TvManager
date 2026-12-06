@@ -703,3 +703,15 @@ def test_back_hold_detector():
     assert d.due(10.5) is None      # короткое нажатие — обычный «Назад»
     d.release()
     assert d.due(20.0) is None
+
+
+def test_android_tiles_share_one_window():
+    from pathlib import Path
+    from home_tv.registry import Registry
+    reg = Registry([Path(__file__).resolve().parent.parent / "apps"])
+    reg.scan()
+    android = [m for m in reg.apps.values() if m.adapter == "waydroid"]
+    assert {m.id for m in android} >= {"hdrezka-atv", "rutube-atv", "kinopoisk-atv", "vkvideo-atv", "android"}
+    for m in android:
+        assert m.window.get("shared") is True and m.window["wm_class"] == "^N/A$"
+        assert m.launch[0] == "/opt/home-tv/bin/home-tv-waydroid"

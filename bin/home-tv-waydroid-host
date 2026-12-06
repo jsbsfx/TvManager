@@ -1,0 +1,15 @@
+#!/bin/sh
+# Home TV: общий Android — окно cage (киоск-композитор Wayland) во весь экран, внутри
+# интерфейс Android (Waydroid). Запускается службой home-tv-android.service; плитки
+# (home-tv-waydroid <пакет>) только выводят нужное приложение на передний план Android.
+#
+# Сессия Android привязана к дисплею Wayland своего cage. Осталась от прежнего окна —
+# новый cage к ней не подключится, а Android зависнет в ожидании графики: останавливаем.
+if waydroid status 2>/dev/null | grep -q "Session:.*RUNNING"; then
+    waydroid session stop >/dev/null 2>&1
+    i=0
+    while waydroid status 2>/dev/null | grep -q "Session:.*RUNNING" && [ "$i" -lt 20 ]; do
+        i=$((i + 1)); sleep 0.5
+    done
+fi
+exec cage -d -- waydroid show-full-ui

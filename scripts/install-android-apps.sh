@@ -1,0 +1,29 @@
+#!/bin/sh
+# Ставит APK из каталога в Android (Waydroid) и делает TV Launcher домашним экраном.
+# Запуск от администратора: scripts/install-android-apps.sh <каталог с *.apk>
+# APK скачиваются вручную из официальных источников (F-Droid — TV Launcher,
+# RuStore TV, RUTUBE TV, Кинопоиск) — скрипт ничего не скачивает.
+# Android поднимается службой home-tv-android (пользователь tv); разрешения
+# новым приложениям выдаёт home-tv-waydroid-grant.path.
+set -eu
+DIR="${1:?каталог с APK}"
+TV_USER="${HOME_TV_USER:-tv}"
+TV_UID=$(id -u "$TV_USER")
+E="sudo -u $TV_USER env XDG_RUNTIME_DIR=/run/user/$TV_UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$TV_UID/bus"
+
+$E systemctl --user start home-tv-android.service
+i=0
+until sudo waydroid status 2>/dev/null | grep -q "Session:.*RUNNING" \
+      && sudo waydroid shell -- getprop sys.boot_completed 2>/dev/null | grep -qx 1; do
+  i=$((i + 1)); [ "$i" -le 120 ] || { echo "Android не загрузился" >&2; exit 1; }
+  sleep 1
+done
+for apk in "$DIR"/*.apk; do
+  [ -f "$apk" ] || continue
+  echo "ставлю $(basename "$apk")"
+  $E waydroid app install "$apk"
+done
+sleep 3
+if sudo waydroid shell -- pm list packages com.tvlauncher | grep -qx "package:com.tvlauncher"; then
+  sudo waydroid shell -- cmd package set-home-activity com.tvlauncher/.MainActivity
+fi

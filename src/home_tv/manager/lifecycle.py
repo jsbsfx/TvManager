@@ -52,6 +52,12 @@ class AppRuntime:
     known_pids: set[int] = field(default_factory=set)
 
     @property
+    def shared_window(self) -> bool:
+        """Окно общее для нескольких плиток (Android/Waydroid): его существование не значит,
+        что открыто именно это приложение; его нельзя закрывать при остановке плитки."""
+        return self.manifest.window.get("shared") is True
+
+    @property
     def flatpak_id(self) -> str | None:
         return flatpak_app_id(self.manifest.launch)
 
@@ -123,8 +129,8 @@ class Lifecycle:
             if rt.state in (State.RUNNING, State.BACKGROUND, State.FOREGROUND) and rt.all_pids():
                 await self.bring_to_front(rt)
                 return {"status": "focused"}
-            # окно могло пережить процесс-обёртку (Flatpak/Electron)
-            existing = await self._find_window(rt)
+            # окно могло пережить процесс-обёртку (Flatpak/Electron); общее окно — не признак
+            existing = None if rt.shared_window else await self._find_window(rt)
             if existing:
                 rt.window_id = existing.wid
                 # PID окна из Flatpak — из namespace песочницы, на хосте он чужой
@@ -194,7 +200,7 @@ class Lifecycle:
         if rt.proc is not proc:
             return
         await asyncio.sleep(1.0)
-        if rt.all_pids() or await self._find_window(rt):
+        if rt.all_pids() or (not rt.shared_window and await self._find_window(rt)):
             return  # дочерние процессы/окно живы (обёртка завершилась) — следит монитор
         await self._handle_exit(rt, code)
 
@@ -232,6 +238,12 @@ class Lifecycle:
             if not rt.window_id or not any(w.wid == rt.window_id for w in await windows.list_windows()):
                 win = await self._find_window(rt)
                 rt.window_id = win.wid if win else None
+            if rt.shared_window and rt.pid and pid_alive(rt.pid):
+                # общее окно Android: плитка выводит своё приложение вперёд внутри Android
+                try:
+                    os.kill(rt.pid, signal.SIGUSR1)
+                except (ProcessLookupError, PermissionError):
+                    pass
             t1 = time.monotonic()
             if fading:
                 await self.fader.out()
@@ -244,7 +256,8 @@ class Lifecycle:
                 await self.fader.into()
                 log.info("переключение на %s: пауза %.2f с, смена окна %.2f с",
                          rt.manifest.id, t1 - t0, time.monotonic() - t1)
-        if rt.muted_by_manager:
+        if rt.muted_by_manager or rt.shared_window:
+            # у общего окна (Android) звук общий: его мог заглушить уход в фон другой плитки
             await audio.mute_streams(rt.all_pids(), False, rt.manifest.media_match)
             rt.muted_by_manager = False
         self.foreground = rt.manifest.id
@@ -321,11 +334,19 @@ class Lifecycle:
         rt = self.runtime(manifest)
         rt.user_stopped = True
         pids = rt.all_pids()
-        if not rt.window_id:
-            win = await self._find_window(rt)
-            rt.window_id = win.wid if win else None
-        if rt.window_id:
-            await windows.close(rt.window_id)
+        if rt.shared_window:
+            # общее окно не закрываем: SIGTERM плитке — она уводит Android на рабочий стол
+            for p in pids:
+                try:
+                    os.kill(p, signal.SIGTERM)
+                except (ProcessLookupError, PermissionError):
+                    pass
+        else:
+            if not rt.window_id:
+                win = await self._find_window(rt)
+                rt.window_id = win.wid if win else None
+            if rt.window_id:
+                await windows.close(rt.window_id)
         deadline = time.monotonic() + self.stop_timeout
         while time.monotonic() < deadline and any(pid_alive(p) for p in pids):
             await asyncio.sleep(0.3)
@@ -442,7 +463,7 @@ class Lifecycle:
         all_wins = await windows.list_windows()
         adopted = []
         for m in manifests:
-            if m.kind == "service" or not m.window.get("wm_class"):
+            if m.kind == "service" or not m.window.get("wm_class") or m.window.get("shared") is True:
                 continue
             found = windows.match(all_wins, m.window["wm_class"], m.window.get("title"))
             if not found:
@@ -537,6 +558,6 @@ class Lifecycle:
                 log.exception("ошибка проверки фонового воспроизведения")
             for rt in list(self.runtimes.values()):
                 if rt.state in (State.FOREGROUND, State.BACKGROUND, State.RUNNING) and rt.proc is None:
-                    if not rt.all_pids() and not await self._find_window(rt):
+                    if not rt.all_pids() and (rt.shared_window or not await self._find_window(rt)):
                         rt.user_stopped = True  # окно закрыто изнутри приложения
                         await self._handle_exit(rt, 0)
