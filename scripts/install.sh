@@ -66,7 +66,32 @@ echo "$PREFIX/src" | sudo tee "$SITE/home_tv.pth" >/dev/null
 sudo ln -sf "$PREFIX/bin/home-tv-ctl" /usr/local/bin/home-tv-ctl
 sudo ln -sf "$PREFIX/bin/home-tv-doctor" /usr/local/bin/home-tv-doctor
 sudo mkdir -p /etc/home-tv
-sudo test -f /etc/home-tv/config.toml || printf '# Локальные переопределения Home TV (см. %s/config/default.toml)\n' "$PREFIX" | sudo tee /etc/home-tv/config.toml >/dev/null
+# Настройки дома: deploy/site/config.toml (HOME_TV_SITE_CONFIG=<файл> — свой вариант)
+SITE_CONFIG="${HOME_TV_SITE_CONFIG:-$REPO/deploy/site/config.toml}"
+if [ -f "$SITE_CONFIG" ]; then
+  install_file "$SITE_CONFIG" /etc/home-tv/config.toml 0644
+else
+  sudo test -f /etc/home-tv/config.toml || printf '# Локальные переопределения Home TV (см. %s/config/default.toml)\n' "$PREFIX" | sudo tee /etc/home-tv/config.toml >/dev/null
+fi
+
+# Токен Home Assistant: спрашивается один раз, только при интерактивном запуске.
+# Пишется через stdin (не попадает в аргументы процессов и историю), файл 0600.
+SECRETS="$TV_HOME/.config/home-tv/secrets.toml"
+if ! sudo test -s "$SECRETS"; then
+  if [ -t 0 ]; then
+    printf 'Долгосрочный токен Home Assistant (Профиль → Безопасность; Enter — пропустить): '
+    read -rs HA_TOKEN; echo
+    if [ -n "$HA_TOKEN" ]; then
+      sudo -u "$TV_USER" mkdir -p -m 0700 "$TV_HOME/.config/home-tv"
+      ( umask 077; printf 'home_assistant_token = "%s"\n' "$HA_TOKEN" | sudo -u "$TV_USER" tee "$SECRETS" >/dev/null )
+      sudo chmod 0600 "$SECRETS"
+      log "токен HA сохранён в $SECRETS"
+    fi
+    unset HA_TOKEN
+  else
+    log "токен HA не задан: температура будет только из интернета (запустите install.sh в терминале, чтобы ввести)"
+  fi
+fi
 
 log "Автологин tty1 → Xorg → Openbox"
 tmp=$(mktemp)

@@ -1,0 +1,14 @@
+# Настройки этого дома → /etc/home-tv/config.toml (ставит scripts/install.sh).
+# Значения по умолчанию: /opt/home-tv/config/default.toml. Секретов здесь нет:
+# токен Home Assistant хранится только в ~tv/.config/home-tv/secrets.toml (0600).
+
+[home_assistant]
+url = "http://192.168.1.10:8123"
+outdoor_entity = "sensor.outdoor_temperature"
+indoor_entity = "sensor.living_room_temperature"
+indoor_label = "Гостиная"
+
+[weather]
+place = "Москва"
+latitude = 55.7558
+longitude = 37.6173
