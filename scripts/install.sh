@@ -97,6 +97,10 @@ install_file "$REPO/deploy/openbox/autostart" "$TV_HOME/.config/openbox/autostar
 install_file "$REPO/deploy/openbox/rc.xml" "$TV_HOME/.config/openbox/rc.xml" 0644 "$TV_USER"
 rm -f "$tmp"
 
+log "Пульт: кнопки питания пульта → TV Manager"
+install_file "$REPO/deploy/udev/71-home-tv-remote.rules" /etc/udev/rules.d/71-home-tv-remote.rules 0644
+sudo udevadm control --reload
+
 log "Пользовательские systemd-службы"
 for u in "$REPO"/deploy/systemd/user/*; do
   install_file "$u" "$TV_HOME/.config/systemd/user/$(basename "$u")" 0644 "$TV_USER"

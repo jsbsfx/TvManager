@@ -58,6 +58,10 @@ def main(argv: list[str] | None = None) -> int:
         msg = call("apps.list")
     elif cmd == "status":
         msg = call("status")
+    elif cmd == "power-key":
+        msg = call("power.key")
+    elif cmd == "weather":
+        msg = call("weather.get")
     elif cmd == "rescan":
         msg = call("registry.rescan")
     else:

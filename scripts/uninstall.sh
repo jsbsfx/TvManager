@@ -12,7 +12,7 @@ if [ -n "$TV_UID" ]; then
 fi
 sudo rm -f /etc/systemd/system/getty@tty1.service.d/home-tv-autologin.conf
 sudo rmdir /etc/systemd/system/getty@tty1.service.d 2>/dev/null || true
-sudo rm -f /etc/X11/xorg.conf.d/10-home-tv-1080p.conf
+sudo rm -f /etc/X11/xorg.conf.d/10-home-tv-1080p.conf /etc/udev/rules.d/71-home-tv-remote.rules
 sudo rm -f /usr/local/bin/home-tv-ctl /usr/local/bin/home-tv-doctor
 sudo rm -rf /opt/home-tv
 sudo systemctl daemon-reload

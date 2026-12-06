@@ -9,6 +9,7 @@ import os
 import socket
 import stat
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from ..registry import Registry, is_installed
 from . import audio, power
 from .lifecycle import Lifecycle
 from .proc import run
+from .weather import Weather
 
 log = logging.getLogger("home_tv.manager")
 
@@ -34,6 +36,8 @@ class Manager:
             stop_timeout=float(config.get("apps.stop_timeout_s", 8)),
             crash_retries=int(config.get("apps.crash_retries", 2)),
         )
+        self.weather = Weather(config, self.broadcast)
+        self._power_key_at = 0.0
 
     # ---------- события ----------
     async def broadcast(self, name: str, data: dict) -> None:
@@ -125,6 +129,25 @@ class Manager:
             except (ValueError, RuntimeError) as exc:
                 raise protocol.ProtocolError("power_failed", str(exc)) from None
             return {"ok": True}
+        if method == "weather.get":
+            return self.weather.data
+        if method == "power.key":
+            # Кнопка Power пульта: первое нажатие — подсказка, второе в течение окна — сон.
+            now = time.monotonic()
+            window = float(self.config.get("remote.power_double_press_s", 2.5))
+            if now - self._power_key_at <= window:
+                self._power_key_at = 0.0
+                await self.broadcast("toast", {"message": "Переход в сон…"})
+                await self.lifecycle.pause_foreground()
+                await asyncio.sleep(0.8)
+                try:
+                    await power.perform("suspend", True)
+                except RuntimeError as exc:
+                    raise protocol.ProtocolError("power_failed", str(exc)) from None
+                return {"action": "suspend"}
+            self._power_key_at = now
+            await self.broadcast("toast", {"message": "Нажмите Power ещё раз для сна"})
+            return {"action": "armed"}
         if method == "ui.get":
             return self.config.get("ui", {})
         if method == "ui.set":
@@ -195,6 +218,7 @@ class Manager:
         log.info("TV Manager %s слушает %s, модулей: %d, отклонено: %d",
                  __version__, path, len(self.registry.apps), len(self.registry.errors))
         asyncio.create_task(self.lifecycle.monitor())
+        asyncio.create_task(self.weather.loop())
         async with server:
             await server.serve_forever()
 

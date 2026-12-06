@@ -19,12 +19,14 @@ class Bridge(QObject):
     toast = Signal(str)
     showLauncher = Signal()
     audioEvent = Signal()
+    weatherChanged = Signal()
 
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
         self._apps: list = []
         self._ui: dict = {}
         self._status: dict = {}
+        self._weather: dict = {}
         self._connected = False
         self._buf = b""
         self._pending: dict[str, str] = {}
@@ -52,6 +54,10 @@ class Bridge(QObject):
     def status(self):
         return self._status
 
+    @Property("QVariantMap", notify=weatherChanged)
+    def weather(self):
+        return self._weather
+
     @Property(bool, notify=connectedChanged)
     def connected(self):
         return self._connected
@@ -69,7 +75,7 @@ class Bridge(QObject):
         self._connected = True
         self.connectedChanged.emit()
         self._buf = b""
-        for method in ("hello", "apps.list", "ui.get", "status"):
+        for method in ("hello", "apps.list", "ui.get", "status", "weather.get"):
             self._send(method)
         self._poll.start()
 
@@ -118,6 +124,9 @@ class Bridge(QObject):
         elif method == "status":
             self._status = result or {}
             self.statusChanged.emit()
+        elif method == "weather.get":
+            self._weather = result or {}
+            self.weatherChanged.emit()
         elif method == "app.launch" and isinstance(result, dict) and result.get("status") == "failed":
             self.toast.emit(result.get("error") or "не удалось запустить")
 
@@ -143,6 +152,11 @@ class Bridge(QObject):
             self._status = dict(self._status, audio=data)
             self.statusChanged.emit()
             self.audioEvent.emit()
+        elif name == "weather":
+            self._weather = data
+            self.weatherChanged.emit()
+        elif name == "toast":
+            self.toast.emit(str(data.get("message", ""))[:200])
         elif name == "launcher.show":
             self.showLauncher.emit()
             self._send("status")

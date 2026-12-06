@@ -158,6 +158,34 @@ Window {
         Row {
             id: topRow
             spacing: 20
+            // ---------- погода ----------
+            Row {
+                id: weatherRow
+                readonly property var w: tv.weather || {}
+                function fmt(v) {
+                    if (v === undefined || v === null) return ""
+                    var r = Math.round(v * 10) / 10
+                    return (r < 0 ? "\u2212" : "") + Math.abs(r).toFixed(1).replace(".", ",") + "°"
+                }
+                visible: w.available === true
+                spacing: 14
+                anchors.verticalCenter: parent.verticalCenter
+                Text { text: weatherRow.w.icon || ""; font.pixelSize: 38; anchors.verticalCenter: parent.verticalCenter }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    Text { text: weatherRow.fmt(weatherRow.w.outdoor); color: theme.text; font.pixelSize: 36; font.weight: Font.Medium }
+                    Text { text: weatherRow.w.condition || ""; color: theme.sub; font.pixelSize: 18 }
+                }
+                Rectangle { width: 2; height: 44; radius: 1; color: theme.chip; anchors.verticalCenter: parent.verticalCenter
+                            visible: weatherRow.w.indoor !== undefined && weatherRow.w.indoor !== null }
+                Column {
+                    visible: weatherRow.w.indoor !== undefined && weatherRow.w.indoor !== null
+                    anchors.verticalCenter: parent.verticalCenter
+                    Text { text: "\u2302 " + weatherRow.fmt(weatherRow.w.indoor); color: theme.text; font.pixelSize: 36; font.weight: Font.Medium }
+                    Text { text: weatherRow.w.indoor_label || ""; color: theme.sub; font.pixelSize: 18 }
+                }
+                Item { width: 12; height: 1 }
+            }
             Rectangle {
                 width: 14; height: 14; radius: 7
                 anchors.verticalCenter: parent.verticalCenter

@@ -60,6 +60,7 @@ wm_class = "home-tv-launcher"
 [remote]
 # Клавиши X11, перехватываемые глобально Openbox (см. deploy/openbox/rc.xml)
 home_keys = ["XF86HomePage", "Super_L"]
+power_double_press_s = 2.5
 
 [airplay]
 enabled = true
@@ -69,3 +70,19 @@ require_pin = true
 [webremote]
 enabled = true
 port = 8080
+
+[weather]
+enabled = true
+place = "Москва"
+# координаты из геокодера Open-Meteo
+latitude = 55.7558
+longitude = 37.6173
+refresh_min = 15
+
+[home_assistant]
+url = "http://192.168.1.10:8123"
+# entity_id сенсоров (заполняются после подключения токена)
+outdoor_entity = ""
+indoor_entity = ""
+indoor_label = "Гостиная"
+refresh_s = 60

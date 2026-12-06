@@ -9,6 +9,9 @@
     <keybind key="XF86AudioRaiseVolume"><action name="Execute"><command>/opt/home-tv/bin/home-tv-ctl volume 5</command></action></keybind>
     <keybind key="XF86AudioLowerVolume"><action name="Execute"><command>/opt/home-tv/bin/home-tv-ctl volume -5</command></action></keybind>
     <keybind key="XF86AudioMute"><action name="Execute"><command>/opt/home-tv/bin/home-tv-ctl volume mute</command></action></keybind>
+    <!-- Power/Sleep пульта: сон по двойному нажатию (logind эти кнопки пульта не обрабатывает, см. udev 71-home-tv-remote.rules) -->
+    <keybind key="XF86PowerOff"><action name="Execute"><command>/opt/home-tv/bin/home-tv-ctl power-key</command></action></keybind>
+    <keybind key="XF86Sleep"><action name="Execute"><command>/opt/home-tv/bin/home-tv-ctl power-key</command></action></keybind>
     <!-- Аварийный возврат с клавиатуры -->
     <keybind key="C-A-h"><action name="Execute"><command>/opt/home-tv/bin/home-tv-ctl home</command></action></keybind>
   </keyboard>

@@ -1,0 +1,4 @@
+# Home TV: кнопки питания/сна пульта и ИК-приёмника обрабатывает TV Manager (двойное нажатие),
+# а не systemd-logind. Кнопка питания на корпусе NUC (ACPI) работает как прежде.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="123 COM Smart Control*", TAG-="power-switch"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="ITE8708 CIR transceiver", TAG-="power-switch"
