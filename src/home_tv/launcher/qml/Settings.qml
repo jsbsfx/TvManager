@@ -25,9 +25,13 @@ FocusScope {
     readonly property var autocloseSteps: [0, 5, 10, 15, 30, 60, 120]
     function autocloseLabel(v) {
         if (v === undefined || v === null) v = 30
-        if (v === 0) return "выключено"
+        if (v === 0) return "нет"
         return v < 60 ? "через " + v + " мин" : "через " + (v / 60) + " ч"
     }
+    // «Открытых приложений»: 1…10, затем «без ограничений» (0)
+    readonly property var maxAppsSteps: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0]
+    function maxAppsValue() { return ui.max_apps === undefined || ui.max_apps === null ? 3 : ui.max_apps }
+    function maxAppsLabel() { var v = maxAppsValue(); return v === 0 ? "без ограничений" : "не больше " + v }
     function openCount() {
         var n = 0
         for (var i = 0; i < tv.apps.length; i++) {
@@ -52,7 +56,7 @@ FocusScope {
         { key: "hostname", title: "Имя устройства", value: net.hostname || "" },
         { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
         { key: "keep_alive", title: "YouTube для трансляций", value: ui.keep_alive === false ? "закрывать как все" : "не закрывать" },
-        { key: "max_apps", title: "Открытых приложений", value: "не больше " + (ui.max_apps || 3) },
+        { key: "max_apps", title: "Открытых приложений", value: maxAppsLabel(ui.max_apps) },
         { key: "stop_all", title: "Закрыть все приложения", danger: true, value: closing ? "закрываю…" : (openCount() > 0 ? "открыто: " + openCount() : "нет открытых") }
     ]
 
@@ -83,7 +87,10 @@ FocusScope {
             var i = autocloseSteps.indexOf(cur); if (i < 0) i = 4
             tv.setUi("autoclose_min", autocloseSteps[Math.max(0, Math.min(autocloseSteps.length - 1, i + dir))])
         }
-        else if (k === "max_apps") tv.setUi("max_apps", Math.max(1, Math.min(10, (ui.max_apps || 3) + dir)))
+        else if (k === "max_apps") {
+            var j = maxAppsSteps.indexOf(maxAppsValue()); if (j < 0) j = 2
+            tv.setUi("max_apps", maxAppsSteps[Math.max(0, Math.min(maxAppsSteps.length - 1, j + dir))])
+        }
     }
 
     Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.55) }

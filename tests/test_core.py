@@ -517,7 +517,9 @@ def test_ui_autoclose_and_max_apps_validation(tmp_path):
     cfg.set_ui("autoclose_min", 0)
     cfg.set_ui("autoclose_min", 120)
     cfg.set_ui("max_apps", 10)
-    for key, bad in (("autoclose_min", 7), ("autoclose_min", True), ("max_apps", 0),
+    cfg.set_ui("max_apps", 0)  # без ограничений
+    cfg.set_ui("max_apps", 10)
+    for key, bad in (("autoclose_min", 7), ("autoclose_min", True), ("max_apps", -1),
                      ("max_apps", 11), ("max_apps", "3")):
         with pytest.raises(ValueError):
             cfg.set_ui(key, bad)
