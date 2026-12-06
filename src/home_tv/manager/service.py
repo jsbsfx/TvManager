@@ -29,6 +29,7 @@ from .weather import Weather
 log = logging.getLogger("home_tv.manager")
 
 ANDROID_HOME = "com.tvlauncher"   # домашний экран Android (bin/home-tv-waydroid: HOME_PKG)
+ANDROID_TILE = "android"          # плитка «Android» (apps/android)
 
 
 def android_front(package: str, proc: Path = Path("/proc")) -> bool:
@@ -169,6 +170,14 @@ class Manager:
             if cur is None:
                 await self.broadcast("launcher.menu", {})
                 return {"action": "launcher_menu"}
+            rt = self.lifecycle.runtimes.get(cur)
+            if rt and rt.shared_window and ANDROID_TILE in self.registry.apps:
+                # в Android «Меню» — его кнопка «Домой»: домашний экран Android (TV Launcher);
+                # своей «Домой» у Android нет — она возвращает в лаунчер Home TV
+                if cur == ANDROID_TILE and android_front(ANDROID_HOME):
+                    return {"action": "none"}
+                log.info("Меню в Android (%s): домашний экран Android", cur)
+                return await self.lifecycle.launch(self.registry.apps[ANDROID_TILE])
             target = self.lifecycle.previous_app(cur)
             if not target or target == cur or target not in self.registry.apps:
                 await self.broadcast("toast", {"message": "Других открытых приложений нет"})

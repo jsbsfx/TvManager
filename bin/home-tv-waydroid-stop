@@ -1,7 +1,8 @@
 #!/bin/sh
 # Home TV: закрыть Android-приложения по заявкам плиток (root, home-tv-waydroid-stop.path).
 #   home-tv-waydroid-stop <каталог заявок>
-# Заявка — пустой файл с именем пакета в каталоге пользователя tv. Берутся только имена,
+# Заявка — пустой файл с именем пакета в каталоге пользователя tv; «_home» — перерисовать
+# домашний экран Android (полный интерфейс Waydroid). Берутся только имена,
 # которые выглядят как пакет и есть среди установленных сторонних приложений.
 set -u
 Q="${1:?каталог заявок}"
@@ -12,6 +13,13 @@ for f in "$Q"/*; do
     [ -e "$f" ] || [ -L "$f" ] || continue
     pkg=$(basename "$f")
     rm -f -- "$f"
+    if [ "$pkg" = "_home" ]; then
+        # домашний экран Android: полный интерфейс Waydroid и перерисовка кадра
+        # (без шторки, которой перерисовывает `waydroid show-full-ui`)
+        sh_ setprop waydroid.active_apps Waydroid
+        sh_ service call SurfaceFlinger 1004 >/dev/null
+        continue
+    fi
     case "$pkg" in *[!A-Za-z0-9._]*|.*|"") continue ;; esac
     if [ -z "$ALL" ]; then
         sh_ getprop sys.boot_completed | grep -q 1 || exit 0

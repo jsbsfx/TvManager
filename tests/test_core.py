@@ -590,6 +590,7 @@ def test_menu_switches_apps_and_opens_launcher_menu(tmp_path):
 
     class FakeLC:
         foreground = "kodi"
+        runtimes: dict = {}
 
         def previous_app(self, current):
             return "youtube" if current == "kodi" else current
