@@ -48,7 +48,7 @@ h1 { font-size: 28px; margin: 24px 0 8px; } h2 { font-size: 20px; margin: 28px 0
 .pad .dir.pressed, .pad .ok.pressed { background: var(--ring); color: var(--text); }
 .pad .ok.pressed { transform: scale(.96); }
 
-.row { display: flex; justify-content: center; gap: 22px; margin: 14px 0; }
+.row { display: flex; justify-content: center; align-items: center; gap: 22px; margin: 14px 0; }
 .round { width: 72px; height: 72px; border-radius: 50%; background: var(--card); font-size: 26px; display: flex; flex-direction: column;
   align-items: center; justify-content: center; line-height: 1; }
 .round small { font-size: 10px; color: var(--sub); margin-top: 4px; }
