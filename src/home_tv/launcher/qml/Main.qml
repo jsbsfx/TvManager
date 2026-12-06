@@ -27,6 +27,8 @@ Window {
     readonly property var apps: tv.apps
     // ---------- отклик на запуск: индикатор на плитке, пока приложение не вышло на экран ----------
     property string launchingId: ""
+    property bool inputReady: false
+    Timer { interval: 1500; running: true; onTriggered: win.inputReady = true }
     Timer { id: launchTimer; interval: 90000; onTriggered: win.launchingId = "" }
     Connections {
         target: tv
@@ -311,6 +313,9 @@ Window {
         Keys.onEscapePressed: movingId = ""
         Keys.onBackPressed: movingId = ""
         function activate() {
+            // сразу после (пере)запуска лаунчера (смена разрешения) OK пульта может прийти
+            // повтором уже нажатой клавиши — не запускаем приложение случайно
+            if (!win.inputReady || resConfirm.visible || ((tv.status.display || {}).pending_s || 0) > 0) return
             if (movingId !== "") { movingId = ""; return }
             var app = apps[currentIndex]
             if (!app) return
