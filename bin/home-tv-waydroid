@@ -25,11 +25,12 @@ is_front() { [ "$(adj "$1")" = 0 ]; }
 # `waydroid app launch` ставит waydroid.active_apps=<пакет>: композитор Waydroid показывает
 # живым только этот пакет, остальное — застывшими снимками. Домашний экран Android
 # (TV Launcher) он «своим» не считает — в окне оставался кадр прошлого приложения.
-# Для домашнего экрана возвращаем режим полного интерфейса (как show-full-ui).
+# Для домашнего экрана — `waydroid show-full-ui` (при запущенном Android только переключает
+# режим и перерисовывает экран, ~1 с): иначе свежий кадр не приходит, пока Android сам
+# что-нибудь не перерисует.
+home_full() { waydroid app launch "$HOME_PKG" >/dev/null 2>&1; waydroid show-full-ui >/dev/null 2>&1; }
 bring() {
-    waydroid app launch "$PKG" >/dev/null 2>&1
-    [ "$PKG" = "$HOME_PKG" ] && waydroid prop set waydroid.active_apps Waydroid >/dev/null 2>&1
-    return 0
+    if [ "$PKG" = "$HOME_PKG" ]; then home_full; else waydroid app launch "$PKG" >/dev/null 2>&1; fi
 }
 nap() { sleep "$1" & wait $!; }   # sleep, прерываемый сигналами (trap срабатывает сразу)
 
@@ -42,8 +43,7 @@ close_app() {
     if [ "$PKG" != "$HOME_PKG" ]; then
         mkdir -p "$STOPQ" && : > "$STOPQ/$PKG"
     fi
-    waydroid app launch "$HOME_PKG" >/dev/null 2>&1
-    waydroid prop set waydroid.active_apps Waydroid >/dev/null 2>&1
+    home_full
     log "закрыто по запросу $PKG"; exit 0
 }
 trap close_app USR2
