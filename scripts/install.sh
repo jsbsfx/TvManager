@@ -173,6 +173,23 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
   EXT_DST="$TV_HOME/.var/app/org.chromium.Chromium/home-tv-extensions/exit"
   sudo -u "$TV_USER" mkdir -p "$EXT_DST"
   sudo rsync -a --delete --chown="$TV_USER:$TV_USER" "$REPO/deploy/chromium/exit-ext/" "$EXT_DST/"
+  # HDRezka Client (неофициальный, Electron): AppImage с GitHub по закреплённому SHA-256,
+  # распаковывается без запуска (unsquashfs) в /opt/hdrezka-client — FUSE не нужен.
+  HDC_VER=2.6.0
+  HDC_SHA=b67ea446711f94ac2ed1f64b843c904ad551ce457c8ec55d10cc8b1ecfaaba32
+  if [ ! -x /opt/hdrezka-client/hdrezka-client ] || ! grep -q "X-AppImage-Version=$HDC_VER" /opt/hdrezka-client/hdrezka-client.desktop 2>/dev/null; then
+    sudo apt-get install -y -q squashfs-tools
+    HDC_TMP=$(mktemp -d)
+    curl -fsSL -o "$HDC_TMP/hdc.AppImage" \
+      "https://github.com/lilproskater/hdrezka-client-releases/releases/download/$HDC_VER/HDRezka-Client-Setup-$HDC_VER-linux.AppImage"
+    echo "$HDC_SHA  $HDC_TMP/hdc.AppImage" | sha256sum -c -
+    HDC_OFF=$(python3 -c 'import struct,sys;d=open(sys.argv[1],"rb").read(64);o=struct.unpack_from("<Q",d,0x28)[0];e,n=struct.unpack_from("<HH",d,0x3A);print(o+e*n)' "$HDC_TMP/hdc.AppImage")
+    unsquashfs -q -o "$HDC_OFF" -d "$HDC_TMP/ex" "$HDC_TMP/hdc.AppImage" >/dev/null
+    sudo rm -rf /opt/hdrezka-client && sudo cp -a "$HDC_TMP/ex" /opt/hdrezka-client
+    sudo chown -R root:root /opt/hdrezka-client && sudo chmod -R a+rX,go-w /opt/hdrezka-client
+    sudo chmod 4755 /opt/hdrezka-client/chrome-sandbox
+    rm -rf "$HDC_TMP"
+  fi
   # RetroArch: раскладка пульта (deploy/retroarch/home-tv.cfg подключается через --appendconfig)
   sudo -u "$TV_USER" mkdir -p "$TV_HOME/.var/app/org.libretro.RetroArch/config/retroarch"
   install_file "$REPO/deploy/retroarch/home-tv.cfg" \

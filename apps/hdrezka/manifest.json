@@ -7,7 +7,7 @@
   "kind": "app",
   "launch": {
     "argv": [
-      "/usr/bin/rdx"
+      "/opt/hdrezka-client/hdrezka-client"
     ]
   },
   "adapter": "mpris",
@@ -24,20 +24,20 @@
   ],
   "tagline": "Фильмы и сериалы HDRezka",
   "window": {
-    "wm_class": "^rdx\\.Rdx$",
+    "wm_class": "(?i)hdrezka-client",
     "fullscreen": true,
-    "timeout_s": 30
+    "timeout_s": 40
   },
   "healthcheck": {
-    "binary": "/usr/bin/rdx"
+    "binary": "/opt/hdrezka-client/hdrezka-client"
   },
   "settings_schema": {},
   "install": {
-    "hint": "RDX 1.5.2 (.deb с GitHub thecapibara/RDX, SHA-256 сверен)",
+    "hint": "HDRezka Client 2.6.0 (AppImage, GitHub lilproskater, SHA-256 сверен; распакован в /opt/hdrezka-client)",
     "status": "installed",
-    "source": "RDX — открытый клиент HDRezka (Tauri)"
+    "source": "неофициальный клиент HDRezka (Electron, закрытый код)"
   },
   "media": {
-    "match": "(?i)rdx"
+    "match": "(?i)hdrezka|electron|chromium"
   }
 }
