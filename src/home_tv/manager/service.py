@@ -246,6 +246,8 @@ class Manager:
                 self.lifecycle.max_apps = int(params["value"])
             return self.config.get("ui", {})
         if method == "apps.stop_all":
+            if self.lifecycle.open_apps():
+                await self.broadcast("toast", {"message": "Закрываю приложения…"})
             stopped = await self.lifecycle.stop_all()
             await self.broadcast("toast", {"message": f"Закрыто приложений: {len(stopped)}" if stopped
                                            else "Открытых приложений нет"})

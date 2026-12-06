@@ -53,12 +53,19 @@ FocusScope {
         { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
         { key: "keep_alive", title: "YouTube для трансляций", value: ui.keep_alive === false ? "закрывать как все" : "не закрывать" },
         { key: "max_apps", title: "Открытых приложений", value: "не больше " + (ui.max_apps || 3) },
-        { key: "stop_all", title: "Закрыть все приложения", danger: true, value: openCount() > 0 ? "открыто: " + openCount() : "нет открытых" }
+        { key: "stop_all", title: "Закрыть все приложения", danger: true, value: closing ? "закрываю…" : (openCount() > 0 ? "открыто: " + openCount() : "нет открытых") }
     ]
 
     // rows пересчитывается при любом изменении настроек — ListView сбрасывает currentIndex на 0.
     // Запоминаем выбранную строку и возвращаем её после пересборки модели.
     property int keepIndex: 0
+    // «Закрыть все»: пока менеджер закрывает приложения, строка показывает «закрываю…»
+    property bool closing: false
+    Timer { id: closingTimer; interval: 30000; onTriggered: root.closing = false }
+    Connections {
+        target: tv
+        function onAppsChanged() { if (root.closing && root.openCount() === 0) { root.closing = false; closingTimer.stop() } }
+    }
     function change(dir) {
         keepIndex = list.currentIndex
         var k = rows[list.currentIndex].key
@@ -131,7 +138,10 @@ FocusScope {
                 var k = root.rows[currentIndex].key
                 if (k === "reorder") { root.opacity = 0; root.reorderRequested() }
                 else if (k === "webremote") tv.webRemote()
-                else if (k === "stop_all") tv.stopAll()
+                else if (k === "stop_all" && !root.closing) {
+                    if (root.openCount() > 0) { root.closing = true; closingTimer.restart() }
+                    tv.stopAll()
+                }
                 else if (k === "volume") tv.volumeMute()
                 else root.change(1)
             }

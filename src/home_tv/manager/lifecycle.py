@@ -311,6 +311,10 @@ class Lifecycle:
         await self._set(rt, State.STOPPED)
         return {"status": "stopped"}
 
+    def open_apps(self) -> list[str]:
+        return [rt.manifest.id for rt in self.runtimes.values()
+                if rt.manifest.kind != "service" and rt.state not in (State.STOPPED, State.FAILED)]
+
     async def stop_all(self) -> list[str]:
         """«Закрыть все приложения» из настроек: все, кроме служб (включая keep_alive)."""
         stopped = []
