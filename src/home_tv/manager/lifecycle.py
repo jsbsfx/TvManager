@@ -45,6 +45,7 @@ class AppRuntime:
     last_error: str = ""
     started_at: float = 0.0
     muted_by_manager: bool = False
+    background_since: float | None = None  # monotonic: когда ушло в фон
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     known_pids: set[int] = field(default_factory=set)
 
@@ -80,12 +81,15 @@ Emit = Callable[[str, dict], Awaitable[None]]
 
 class Lifecycle:
     def __init__(self, emit: Emit, window_timeout: float = 45.0, stop_timeout: float = 8.0,
-                 crash_retries: int = 2, launcher_title: str = "^Home TV$"):
+                 crash_retries: int = 2, launcher_title: str = "^Home TV$",
+                 unload_after_s: float = 0.0, keep_alive: list[str] | None = None):
         self.emit = emit
         self.window_timeout = window_timeout
         self.stop_timeout = stop_timeout
         self.crash_retries = crash_retries
         self.launcher_title = launcher_title
+        self.unload_after_s = unload_after_s  # 0 — не выгружать
+        self.keep_alive = set(keep_alive or [])
         self.runtimes: dict[str, AppRuntime] = {}
         self.foreground: str | None = None  # None = лаунчер
 
@@ -221,6 +225,7 @@ class Lifecycle:
             await audio.mute_streams(rt.all_pids(), False, rt.manifest.media_match)
             rt.muted_by_manager = False
         self.foreground = rt.manifest.id
+        rt.background_since = None
         rt.crashes = 0
         await self._set(rt, State.FOREGROUND)
 
@@ -250,6 +255,7 @@ class Lifecycle:
         if not paused:
             n = await audio.mute_streams(rt.all_pids(), True, rt.manifest.media_match)
             rt.muted_by_manager = n > 0
+        rt.background_since = time.monotonic()
         await self._set(rt, State.BACKGROUND)
         return {"paused": paused, "muted": rt.muted_by_manager}
 
@@ -298,11 +304,46 @@ class Lifecycle:
         await self._set(rt, State.STOPPED)
         return {"status": "stopped"}
 
+    # ---------- выгрузка простаивающих ----------
+    async def _is_playing(self, rt: AppRuntime) -> bool:
+        """Играет ли приложение в фоне (тогда не выгружаем). Без MPRIS — считаем, что нет:
+        звук такого приложения менеджер и так заглушил при уходе в фон."""
+        try:
+            status = await get_adapter(rt.manifest.adapter).status(rt)
+        except Exception:
+            log.exception("адаптер %s: ошибка status", rt.manifest.adapter)
+            return True  # при сомнении не закрываем
+        return status.get("playback") == "Playing"
+
+    async def unload_idle(self, now: float | None = None) -> list[str]:
+        """Закрывает приложения, простаивающие в фоне дольше unload_after_s."""
+        if self.unload_after_s <= 0:
+            return []
+        now = time.monotonic() if now is None else now
+        unloaded = []
+        for rt in list(self.runtimes.values()):
+            m = rt.manifest
+            if (rt.state != State.BACKGROUND or rt.background_since is None or m.kind == "service"
+                    or m.id in self.keep_alive or now - rt.background_since < self.unload_after_s):
+                continue
+            if await self._is_playing(rt):
+                rt.background_since = now  # играет в фоне — отсчёт заново
+                continue
+            log.info("%s: в фоне без воспроизведения %.0f мин — закрываю", m.id,
+                     (now - rt.background_since) / 60)
+            await self.stop(m)
+            unloaded.append(m.id)
+        return unloaded
+
     # ---------- монитор ----------
     async def monitor(self, interval: float = 2.0) -> None:
         """Сверяет состояния с реальными окнами/процессами (окна, закрытые пользователем)."""
         while True:
             await asyncio.sleep(interval)
+            try:
+                await self.unload_idle()
+            except Exception:
+                log.exception("ошибка выгрузки простаивающих приложений")
             for rt in list(self.runtimes.values()):
                 if rt.state in (State.FOREGROUND, State.BACKGROUND, State.RUNNING) and rt.proc is None:
                     if not rt.all_pids() and not await self._find_window(rt):

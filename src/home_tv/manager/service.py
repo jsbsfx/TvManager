@@ -35,6 +35,9 @@ class Manager:
             window_timeout=float(config.get("apps.window_timeout_s", 45)),
             stop_timeout=float(config.get("apps.stop_timeout_s", 8)),
             crash_retries=int(config.get("apps.crash_retries", 2)),
+            unload_after_s=(60.0 * float(config.get("apps.unload_after_min", 0))
+                            if config.get("apps.background_policy", "keep") == "unload" else 0.0),
+            keep_alive=list(config.get("apps.keep_alive", [])),
         )
         self.weather = Weather(config, self.broadcast)
         self._power_key_at = 0.0

@@ -38,9 +38,13 @@ volume_step = 5
 [apps]
 # Где искать модули приложений (системные, затем пользовательские).
 dirs = ["/opt/home-tv/apps", "~/.local/share/home-tv/apps"]
-# keep — оставлять в фоне, unload_after — выгружать через N минут без использования
-background_policy = "keep"
-unload_after_min = 0
+# Фоновые приложения: "keep" — держать всегда; "unload" — закрывать, если приложение
+# в фоне дольше unload_after_min минут и ничего не воспроизводит (экономия CPU/памяти:
+# Plex HTPC в простое занимает ~50% одного ядра). Службы (kind = "service") не трогаются.
+background_policy = "unload"
+unload_after_min = 30
+# id приложений, которые никогда не закрываются автоматически
+keep_alive = []
 window_timeout_s = 45
 stop_timeout_s = 8
 crash_retries = 2

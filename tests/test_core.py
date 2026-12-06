@@ -301,3 +301,28 @@ def test_pids_by_cmdline():
         p.kill()
     with pytest.raises(ManifestError, match="process_match"):
         parse_manifest(good(window={"process_match": "(["}), Path("/tmp/demo"))
+
+
+def test_unload_idle(tmp_path):
+    from home_tv.manager.lifecycle import Lifecycle, State
+
+    async def emit(*_a):
+        pass
+
+    lc = Lifecycle(emit, unload_after_s=60, keep_alive=["kept"])
+    stopped = []
+
+    async def fake_stop(m):
+        stopped.append(m.id)
+    playing = {"music": True}
+
+    async def fake_playing(rt):
+        return playing.get(rt.manifest.id, False)
+    lc.stop, lc._is_playing = fake_stop, fake_playing
+    for app_id, kind in (("idle", "app"), ("music", "app"), ("kept", "app"), ("svc", "service"), ("fresh", "app")):
+        rt = lc.runtime(parse_manifest(good(app_id, kind=kind), tmp_path / app_id))
+        rt.state = State.BACKGROUND
+        rt.background_since = 0.0 if app_id != "fresh" else 100.0
+    assert asyncio.run(lc.unload_idle(now=120.0)) == ["idle"]
+    assert lc.runtimes["music"].background_since == 120.0  # играет — отсчёт заново
+    assert Lifecycle(emit).unload_after_s == 0 and asyncio.run(Lifecycle(emit).unload_idle()) == []
