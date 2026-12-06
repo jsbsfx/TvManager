@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "android",
+  "name": "Android",
+  "version": "0.2.0",
+  "category": "android",
+  "kind": "app",
+  "launch": {
+    "argv": [
+      "/opt/home-tv/bin/home-tv-waydroid"
+    ]
+  },
+  "adapter": "waydroid",
+  "capabilities": [
+    "focus",
+    "back"
+  ],
+  "input_profile": "android",
+  "icon": "icon.svg",
+  "colors": [
+    "#3ddc84",
+    "#073042"
+  ],
+  "tagline": "Android-приложения: TV Launcher, RuStore",
+  "window": {
+    "wm_class": "^home-tv-no-class$",
+    "title": "^(wlroots - .*|Waydroid|TV Launcher|RuStore.*)$",
+    "fullscreen": true,
+    "timeout_s": 90
+  },
+  "healthcheck": {
+    "binary": "/usr/bin/waydroid"
+  },
+  "settings_schema": {},
+  "install": {
+    "hint": "Waydroid (LineageOS) с TV Launcher из F-Droid",
+    "status": "installed",
+    "source": "Рабочий стол Android (TV Launcher) в Waydroid"
+  },
+  "media": {
+    "match": "(?i)waydroid|android"
+  }
+}

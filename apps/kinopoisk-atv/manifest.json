@@ -2,13 +2,13 @@
   "schema_version": 1,
   "id": "kinopoisk-atv",
   "name": "Кинопоиск",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "category": "android",
   "kind": "app",
   "launch": {
     "argv": [
-      "home-tv-waydroid-launch",
-      "kinopoisk-atv"
+      "/opt/home-tv/bin/home-tv-waydroid",
+      "ru.kinopoisk.tv"
     ]
   },
   "adapter": "waydroid",
@@ -24,15 +24,21 @@
   ],
   "tagline": "Кинопоиск для Android TV (Waydroid)",
   "window": {
-    "wm_class": "[Ww]aydroid",
-    "fullscreen": true
+    "wm_class": "^home-tv-no-class$",
+    "title": "^(wlroots - .*|Waydroid|TV Launcher|Кинопоиск.*|Kinopoisk.*)$",
+    "fullscreen": true,
+    "timeout_s": 90
   },
   "healthcheck": {
-    "binary": "~/.local/share/home-tv/android/kinopoisk-atv.ready"
+    "binary": "/usr/bin/waydroid"
   },
   "settings_schema": {},
   "install": {
-    "hint": "модуль Waydroid-ATV",
-    "status": "not_installed"
+    "hint": "установите Кинопоиск для Android TV из RuStore (плитка «Android» → RuStore)",
+    "status": "not_installed",
+    "source": "Android TV-версия Кинопоиска из RuStore в Waydroid"
+  },
+  "media": {
+    "match": "(?i)waydroid|android"
   }
 }

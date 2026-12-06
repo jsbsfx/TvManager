@@ -72,7 +72,7 @@ columns = 5             # плиток в ряд: 5 или 4 (крупнее); �
 tile_labels = true      # подписи на плитках; без них значок по центру и крупнее
 order = ["plex", "youtube", "lampa", "hdrezka-atv",
          "steamlink", "kodi", "retroarch", "airplay",
-         "kinopoisk-atv", "rutube-atv", "vkvideo-atv"]
+         "kinopoisk-atv", "rutube-atv", "vkvideo-atv", "android"]
 hidden = []
 
 [launcher]

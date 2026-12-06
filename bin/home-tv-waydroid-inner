@@ -9,8 +9,8 @@ waydroid show-full-ui &
 UI=$!
 [ -n "$PKG" ] || { wait "$UI"; exit; }
 
-app_name() {
-    waydroid app list 2>/dev/null | awk -v p="$PKG" '
+app_name() {  # app_name <пакет>
+    waydroid app list 2>/dev/null | awk -v p="$1" '
         /^Name:/ { sub(/^Name: */, ""); n = $0 }
         /^packageName:/ && $2 == p { print n; exit }'
 }
@@ -29,7 +29,7 @@ win_titles() {
 # пока не появится окно приложения (или 150 с)
 NAME=""; WID=""; i=0
 while [ "$i" -lt 150 ] && kill -0 "$UI" 2>/dev/null; do
-    [ -n "$NAME" ] || NAME=$(app_name)
+    [ -n "$NAME" ] || NAME=$(app_name "$PKG")
     if [ -n "$NAME" ]; then
         WID=$(find_win)
         [ -n "$WID" ] && break
@@ -37,13 +37,16 @@ while [ "$i" -lt 150 ] && kill -0 "$UI" 2>/dev/null; do
     fi
     i=$((i + 1)); sleep 1
 done
+# названия рабочего стола Android: на нём — значит, из приложения вышли
+HOME_NAME=$(app_name com.tvlauncher)
 if [ -z "$WID" ]; then
     log "окно «$NAME» ($PKG) не появилось"
     wait "$UI"; exit
 fi
 log "открыто «$NAME»"
 
-# Выход из приложения: 2 с на экране рабочий стол Android (заголовок «Waydroid») или
+# Выход из приложения: 2 с на экране рабочий стол Android (заголовок «Waydroid» или
+# название TV Launcher) или
 # процесс приложения исчез (вышло само/упало — заголовок окна тогда не меняется).
 # Процессы Android видны на хосте: имя процесса = имя пакета.
 # Диалоги (разрешения и т.п.) меняют заголовок на свой — это не выход.
@@ -51,7 +54,8 @@ away=0
 while kill -0 "$UI" 2>/dev/null; do
     T=$(win_titles | awk -F '\t' -v w="$WID" '$1 == w { print $2; exit }')
     [ -n "$T" ] || break   # окна нет — cage закрыли
-    if [ "$T" = "Waydroid" ] || ! pgrep -f "^$PKG\$" >/dev/null; then
+    if [ "$T" = "Waydroid" ] || { [ -n "$HOME_NAME" ] && [ "$T" = "$HOME_NAME" ]; } ||
+        ! pgrep -f "^$PKG\$" >/dev/null; then
         away=$((away + 1))
     else
         away=0

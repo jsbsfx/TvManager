@@ -22,5 +22,8 @@
     <application class="*"><decor>no</decor></application>
     <!-- окно видео AirPlay (UxPlay/GStreamer): во весь экран, с фокусом -->
     <application class="GStreamer"><fullscreen>yes</fullscreen><focus>yes</focus></application>
+    <!-- окно cage (Android/Waydroid) до установки заголовка — сразу во весь экран,
+         без промежуточного маленького окна -->
+    <application title="wlroots - *"><fullscreen>yes</fullscreen><focus>yes</focus></application>
   </applications>
 </openbox_config>

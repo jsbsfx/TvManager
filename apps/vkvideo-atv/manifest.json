@@ -2,13 +2,13 @@
   "schema_version": 1,
   "id": "vkvideo-atv",
   "name": "VK Видео",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "category": "android",
   "kind": "app",
   "launch": {
     "argv": [
-      "home-tv-waydroid-launch",
-      "vkvideo-atv"
+      "/opt/home-tv/bin/home-tv-waydroid",
+      "com.vk.tv"
     ]
   },
   "adapter": "waydroid",
@@ -24,15 +24,21 @@
   ],
   "tagline": "VK Видео для Android TV (Waydroid)",
   "window": {
-    "wm_class": "[Ww]aydroid",
-    "fullscreen": true
+    "wm_class": "^home-tv-no-class$",
+    "title": "^(wlroots - .*|Waydroid|TV Launcher|VK.*)$",
+    "fullscreen": true,
+    "timeout_s": 90
   },
   "healthcheck": {
-    "binary": "~/.local/share/home-tv/android/vkvideo-atv.ready"
+    "binary": "/usr/bin/waydroid"
   },
   "settings_schema": {},
   "install": {
-    "hint": "модуль Waydroid-ATV",
-    "status": "not_installed"
+    "hint": "установите «VK Видео для Android TV» из RuStore (плитка «Android» → RuStore)",
+    "status": "not_installed",
+    "source": "Android TV-версия VK Видео (com.vk.tv) из RuStore в Waydroid"
+  },
+  "media": {
+    "match": "(?i)waydroid|android"
   }
 }

@@ -2,13 +2,13 @@
   "schema_version": 1,
   "id": "rutube-atv",
   "name": "RUTUBE",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "category": "android",
   "kind": "app",
   "launch": {
     "argv": [
-      "home-tv-waydroid-launch",
-      "rutube-atv"
+      "/opt/home-tv/bin/home-tv-waydroid",
+      "ru.rutube.app"
     ]
   },
   "adapter": "waydroid",
@@ -24,15 +24,21 @@
   ],
   "tagline": "RUTUBE для Android TV (Waydroid)",
   "window": {
-    "wm_class": "[Ww]aydroid",
-    "fullscreen": true
+    "wm_class": "^home-tv-no-class$",
+    "title": "^(wlroots - .*|Waydroid|TV Launcher|RUTUBE.*)$",
+    "fullscreen": true,
+    "timeout_s": 90
   },
   "healthcheck": {
-    "binary": "~/.local/share/home-tv/android/rutube-atv.ready"
+    "binary": "/usr/bin/waydroid"
   },
   "settings_schema": {},
   "install": {
-    "hint": "модуль Waydroid-ATV",
-    "status": "not_installed"
+    "hint": "APK RUTUBE для Android TV с rutube.ru/androidtv/latest/ (подпись Rutube) в Waydroid",
+    "status": "installed",
+    "source": "Android TV-версия RUTUBE (ru.rutube.app) в Waydroid"
+  },
+  "media": {
+    "match": "(?i)waydroid|android"
   }
 }
