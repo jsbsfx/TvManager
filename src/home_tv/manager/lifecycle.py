@@ -334,6 +334,14 @@ class Lifecycle:
         что дольше всех в фоне. Играющие в фоне и keep_alive (YouTube для трансляций) не трогает."""
         if self.max_apps <= 0:
             return []
+        # сначала дождаться, пока новое приложение выйдет на экран (или не запустится),
+        # и только потом закрывать старое — запуск нового не ждёт закрытия
+        deadline = time.monotonic() + self.window_timeout
+        while time.monotonic() < deadline:
+            new = self.runtimes.get(opening)
+            if new is None or new.state in (State.FOREGROUND, State.FAILED, State.STOPPED):
+                break
+            await asyncio.sleep(0.5)
         others = [rt for rt in self.runtimes.values() if rt.manifest.id != opening and self._counted(rt)]
         excess = len(others) + 1 - self.max_apps
         closed: list[str] = []

@@ -530,3 +530,33 @@ def test_ui_keep_alive_toggle(tmp_path):
     with pytest.raises(ValueError):
         cfg.set_ui("keep_alive", "no")
     assert cfg.get("ui.keep_alive") is False
+
+
+def test_max_apps_waits_for_new_app_on_screen(tmp_path):
+    from home_tv.manager.lifecycle import Lifecycle, State
+
+    async def emit(*_a):
+        pass
+
+    async def scenario():
+        lc = Lifecycle(emit, max_apps=1, window_timeout=5)
+        order = []
+
+        async def fake_stop(m):
+            order.append(("stop", m.id))
+
+        async def not_playing(rt):
+            return False
+        lc.stop, lc._is_playing = fake_stop, not_playing
+        old = lc.runtime(parse_manifest(good("old"), tmp_path / "old"))
+        old.state, old.background_since = State.BACKGROUND, 1.0
+        new = lc.runtime(parse_manifest(good("new"), tmp_path / "new"))
+        new.state = State.STARTING
+        task = asyncio.create_task(lc.enforce_limit("new"))
+        await asyncio.sleep(0.7)
+        assert order == []            # новое ещё не на экране — старое не трогаем
+        order.append(("shown", "new"))
+        new.state = State.FOREGROUND
+        assert await task == ["old"]
+        assert order == [("shown", "new"), ("stop", "old")]
+    asyncio.run(scenario())
