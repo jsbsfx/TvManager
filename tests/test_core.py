@@ -35,7 +35,7 @@ def test_all_repo_manifests_valid():
     reg.scan()
     assert not reg.errors, reg.errors
     assert len(reg.apps) == 12
-    assert {"plex", "youtube", "kodi", "retroarch", "airplay", "vkvideo-atv"} <= set(reg.apps)
+    assert {"plex", "youtube", "kodi", "retroarch", "airplay", "vkvideo"} <= set(reg.apps)
 
 
 @pytest.mark.parametrize("over,msg", [
@@ -712,7 +712,7 @@ def test_android_tiles_share_one_window():
     reg = Registry([Path(__file__).resolve().parent.parent / "apps"])
     reg.scan()
     android = [m for m in reg.apps.values() if m.adapter == "waydroid"]
-    assert {m.id for m in android} >= {"hdrezka-atv", "rutube-atv", "kinopoisk-atv", "vkvideo-atv", "android"}
+    assert {m.id for m in android} >= {"hdrezka-atv", "rutube-atv", "kinopoisk-atv", "android"}
     for m in android:
         assert m.window.get("shared") is True and m.window["wm_class"] == "^N/A$"
         assert m.launch[0] == "/opt/home-tv/bin/home-tv-waydroid"
@@ -747,3 +747,14 @@ def test_back_tap_only_before_hint():
 
     asyncio.run(main())
     assert calls == ["down", "tap", "down", "hint"]
+
+
+def test_chromium_app_user_agent_and_spatial():
+    from home_tv.chromium_app import build_argv
+    argv = build_argv("vkvideo", "https://vkvideo.ru", "/home/tv", "Mozilla/5.0 (SMART-TV; Tizen 8.0)", True)
+    assert "--user-agent=Mozilla/5.0 (SMART-TV; Tizen 8.0)" in argv
+    assert "--enable-spatial-navigation" in argv
+    plain = build_argv("lampa", "http://lampa.mx", "/home/tv")
+    assert not any(a.startswith("--user-agent") for a in plain) and "--enable-spatial-navigation" not in plain
+    with pytest.raises(ValueError):
+        build_argv("vkvideo", "https://vkvideo.ru", "/home/tv", "x\ny")

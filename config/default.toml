@@ -16,6 +16,14 @@ max_quality = "1080p"
 url = "http://lampa.mx"
 torrserver_url = "http://192.168.1.100:8090"
 
+[vkvideo]
+# Отдельной ТВ-версии для браузера у VK Видео нет (на ТВ — только приложения, Android TV-версия
+# только под ARM). Сайт в киоске; представляемся телевизором Samsung (Tizen) — сайт может
+# отдать упрощённую разметку; стрелки пульта двигают фокус по ссылкам (spatial navigation).
+url = "https://vkvideo.ru"
+user_agent = "Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) Version/8.0 TV Safari/537.36"
+spatial_navigation = true
+
 [kodi]
 # Соответствие серверных путей Plex и SMB для PlexKodiConnect (Native Direct Paths).
 # Пример, заполняется после согласования:
@@ -72,7 +80,7 @@ columns = 5             # плиток в ряд: 5 или 4 (крупнее); �
 tile_labels = true      # подписи на плитках; без них значок по центру и крупнее
 order = ["plex", "youtube", "lampa", "hdrezka-atv",
          "steamlink", "kodi", "retroarch", "airplay",
-         "kinopoisk-atv", "rutube-atv", "vkvideo-atv", "android"]
+         "kinopoisk-atv", "rutube-atv", "vkvideo", "android"]
 hidden = []
 
 [launcher]

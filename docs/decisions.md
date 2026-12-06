@@ -229,3 +229,10 @@
 - Оверлей ресурсов Android ещё и выключает «сенсорный режим» по умолчанию
   (`config_defaultInTouchMode=false`, как на Android TV): в нём стрелки пульта не двигали
   фокус — Android 13 отклонял выход из touch mode («Touch mode switch rejected»).
+
+## 2026-12-06: VK Видео — сайт в Chromium
+
+- Android TV-версия VK Видео (`com.vk.tv`) только под ARM, отдельной ТВ-версии для
+  браузера нет. Плитка `vkvideo` — vkvideo.ru в Chromium-киоске (как Lampa): user-agent
+  Samsung Tizen (`[vkvideo] user_agent`), стрелки пульта двигают фокус по странице
+  (`spatial_navigation` → `--enable-spatial-navigation`). Видео декодирует Chromium (VA-API).

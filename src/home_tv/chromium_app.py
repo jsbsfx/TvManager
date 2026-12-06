@@ -1,7 +1,7 @@
 """Веб-приложение в отдельном профиле Chromium (Flatpak) в режиме киоска.
 
 Запуск: home-tv-chromium-app <id>. URL берётся из секции [<id>] конфигурации
-(например, [lampa] url). Каждое приложение получает свой профиль и свой WM_CLASS
+(например, [lampa] url); там же необязательные user_agent и spatial_navigation. Каждое приложение получает свой профиль и свой WM_CLASS
 home-tv-<id>, по которому менеджер находит окно. Sandbox Chromium не отключается.
 """
 
@@ -31,7 +31,8 @@ def validate_url(url: str) -> str:
     return url
 
 
-def build_argv(app_id: str, url: str, home: str) -> list[str]:
+def build_argv(app_id: str, url: str, home: str, user_agent: str | None = None,
+               spatial_navigation: bool = False) -> list[str]:
     if not ID_RE.match(app_id):
         raise ValueError(f"недопустимый id: {app_id!r}")
     validate_url(url)
@@ -40,6 +41,14 @@ def build_argv(app_id: str, url: str, home: str) -> list[str]:
     # Расширение «Выход» (deploy/chromium/exit-ext) ставит install.sh в каталог, видимый песочнице
     exit_ext = os.path.join(base, "home-tv-extensions", "exit")
     extra = [f"--load-extension={exit_ext}"] if os.path.isfile(os.path.join(exit_ext, "manifest.json")) else []
+    if user_agent:
+        # представиться другим устройством (например, Smart TV) — сайт отдаёт свою разметку
+        if any(c in user_agent for c in "\r\n\0") or len(user_agent) > 300:
+            raise ValueError("недопустимый user_agent")
+        extra.append(f"--user-agent={user_agent}")
+    if spatial_navigation:
+        # стрелки пульта двигают фокус по ссылкам и кнопкам страницы (сайт сделан под мышь)
+        extra.append("--enable-spatial-navigation")
     return [
         "flatpak", "run", FLATPAK_ID,
         f"--user-data-dir={profile}",
@@ -73,7 +82,9 @@ def main(argv: list[str] | None = None) -> int:
     if not url:
         print(f"в конфигурации нет [{app_id}] url", file=sys.stderr)
         return 2
-    cmd = build_argv(app_id, str(url), os.path.expanduser("~"))
+    ua = Config.load().get(f"{app_id}.user_agent")
+    spatial = Config.load().get(f"{app_id}.spatial_navigation") is True
+    cmd = build_argv(app_id, str(url), os.path.expanduser("~"), str(ua) if ua else None, spatial)
     os.execvp(cmd[0], cmd)
     return 1  # недостижимо
 

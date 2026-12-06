@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "id": "vkvideo",
+  "name": "VK Видео",
+  "version": "0.4.0",
+  "category": "streaming",
+  "kind": "app",
+  "launch": {
+    "argv": [
+      "/opt/home-tv/bin/home-tv-chromium-app",
+      "vkvideo"
+    ]
+  },
+  "adapter": "mpris",
+  "capabilities": [
+    "pause",
+    "status",
+    "focus",
+    "back"
+  ],
+  "input_profile": "remote",
+  "icon": "icon.svg",
+  "colors": [
+    "#0077ff",
+    "#001b3d"
+  ],
+  "tagline": "VK Видео (vkvideo.ru) в Chromium, навигация стрелками",
+  "window": {
+    "wm_class": "home-tv-vkvideo",
+    "fullscreen": true,
+    "timeout_s": 45,
+    "process_match": "--class=home-tv-vkvideo( |$)"
+  },
+  "healthcheck": {
+    "binary": "/opt/home-tv/bin/home-tv-chromium-app"
+  },
+  "settings_schema": {},
+  "install": {
+    "hint": "flatpak org.chromium.Chromium (Flathub)",
+    "status": "installed",
+    "source": "vkvideo.ru в Chromium (Flathub), режим киоска, профиль home-tv-profiles/vkvideo; Android TV-версия только под ARM"
+  },
+  "media": {
+    "match": "^Chromium$|org\\.chromium\\.Chromium"
+  }
+}
