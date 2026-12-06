@@ -22,6 +22,20 @@ FocusScope {
         tv.setUi(key, values[(i + dir + values.length) % values.length])
     }
     function label(map, v) { return map[v] !== undefined ? map[v] : v }
+    readonly property var autocloseSteps: [0, 5, 10, 15, 30, 60, 120]
+    function autocloseLabel(v) {
+        if (v === undefined || v === null) v = 30
+        if (v === 0) return "выключено"
+        return v < 60 ? "через " + v + " мин" : "через " + (v / 60) + " ч"
+    }
+    function openCount() {
+        var n = 0
+        for (var i = 0; i < tv.apps.length; i++) {
+            var st = tv.apps[i].state
+            if (tv.apps[i].kind !== "service" && (st === "foreground" || st === "background" || st === "running" || st === "starting")) n++
+        }
+        return n
+    }
 
     readonly property var rows: [
         { key: "theme", title: "Тема", value: label({ dark: "Тёмная", light: "Светлая" }, ui.theme || "dark") },
@@ -31,6 +45,9 @@ FocusScope {
         { key: "background", title: "Фон", value: label({ aurora: "Цветное сияние", plain: "Однотонный" }, ui.background || "aurora") },
         { key: "columns", title: "Плиток в ряд", value: ui.columns === 4 ? "4 (крупнее)" : "5" },
         { key: "volume", title: "Громкость", value: aud.available ? (aud.muted ? "Без звука" : aud.volume + "%") : "нет выхода" },
+        { key: "stop_all", title: "\u2715  Закрыть все приложения", value: openCount() > 0 ? "открыто: " + openCount() : "нет открытых" },
+        { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
+        { key: "max_apps", title: "Открытых приложений", value: "не больше " + (ui.max_apps || 3) },
         { key: "reorder", title: "Порядок плиток", value: "OK — переместить выбранную" },
         { key: "webremote", title: "Веб-пульт с телефона", value: "OK — показать код и QR" },
         { key: "network", title: "Сеть", value: (net.addresses || []).map(function (a) { return a.iface + " " + a.ip }).join(", ") || "нет подключения" },
@@ -46,6 +63,12 @@ FocusScope {
         else if (k === "background") cycle("background", ["aurora", "plain"], dir)
         else if (k === "columns") tv.setUi("columns", ui.columns === 4 ? 5 : 4)
         else if (k === "volume") tv.volumeChange(dir * 5)
+        else if (k === "autoclose_min") {
+            var cur = ui.autoclose_min === undefined ? 30 : ui.autoclose_min
+            var i = autocloseSteps.indexOf(cur); if (i < 0) i = 4
+            tv.setUi("autoclose_min", autocloseSteps[Math.max(0, Math.min(autocloseSteps.length - 1, i + dir))])
+        }
+        else if (k === "max_apps") tv.setUi("max_apps", Math.max(1, Math.min(10, (ui.max_apps || 3) + dir)))
     }
 
     Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.55) }
@@ -94,6 +117,7 @@ FocusScope {
                 var k = root.rows[currentIndex].key
                 if (k === "reorder") { root.opacity = 0; root.reorderRequested() }
                 else if (k === "webremote") tv.webRemote()
+                else if (k === "stop_all") tv.stopAll()
                 else if (k === "volume") tv.volumeMute()
                 else root.change(1)
             }

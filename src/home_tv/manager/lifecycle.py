@@ -84,7 +84,7 @@ class Lifecycle:
     def __init__(self, emit: Emit, window_timeout: float = 45.0, stop_timeout: float = 8.0,
                  crash_retries: int = 2, launcher_title: str = "^Home TV$",
                  unload_after_s: float = 0.0, keep_alive: list[str] | None = None,
-                 wake_on_play: bool = True):
+                 wake_on_play: bool = True, max_apps: int = 0):
         self.emit = emit
         self.window_timeout = window_timeout
         self.stop_timeout = stop_timeout
@@ -93,6 +93,7 @@ class Lifecycle:
         self.unload_after_s = unload_after_s  # 0 — не выгружать
         self.keep_alive = set(keep_alive or [])
         self.wake_on_play_enabled = wake_on_play
+        self.max_apps = max_apps  # сколько приложений держать открытыми (0 — без ограничения)
         self.runtimes: dict[str, AppRuntime] = {}
         self.foreground: str | None = None  # None = лаунчер
 
@@ -128,6 +129,8 @@ class Lifecycle:
                 await self.bring_to_front(rt)
                 return {"status": "focused"}
             await self.pause_foreground()
+            if self.max_apps > 0:
+                asyncio.create_task(self.enforce_limit(manifest.id))
             rt.user_stopped = False
             await self._spawn(rt)
         return {"status": "started" if rt.state != State.FAILED else "failed", "error": rt.last_error}
@@ -307,6 +310,47 @@ class Lifecycle:
         rt.known_pids = set()
         await self._set(rt, State.STOPPED)
         return {"status": "stopped"}
+
+    async def stop_all(self) -> list[str]:
+        """«Закрыть все приложения» из настроек: все, кроме служб (включая keep_alive)."""
+        stopped = []
+        for rt in list(self.runtimes.values()):
+            if rt.manifest.kind == "service" or rt.state == State.STOPPED:
+                continue
+            if rt.state == State.FAILED and not rt.all_pids():
+                continue
+            await self.stop(rt.manifest)
+            stopped.append(rt.manifest.id)
+        await self.show_launcher()
+        return stopped
+
+    # ---------- ограничение числа открытых ----------
+    def _counted(self, rt: AppRuntime) -> bool:
+        return (rt.manifest.kind != "service" and rt.manifest.id not in self.keep_alive
+                and rt.state in (State.STARTING, State.RUNNING, State.FOREGROUND, State.BACKGROUND))
+
+    async def enforce_limit(self, opening: str) -> list[str]:
+        """Открывается приложение `opening`: если открытых больше max_apps, закрывает те,
+        что дольше всех в фоне. Играющие в фоне и keep_alive (YouTube для трансляций) не трогает."""
+        if self.max_apps <= 0:
+            return []
+        others = [rt for rt in self.runtimes.values() if rt.manifest.id != opening and self._counted(rt)]
+        excess = len(others) + 1 - self.max_apps
+        closed: list[str] = []
+        if excess <= 0:
+            return closed
+        candidates = sorted((rt for rt in others if rt.state == State.BACKGROUND),
+                            key=lambda rt: rt.background_since or 0.0)
+        for rt in candidates:
+            if excess <= 0:
+                break
+            if await self._is_playing(rt):
+                continue
+            log.info("%s: открыто больше %d приложений — закрываю самое давнее", rt.manifest.id, self.max_apps)
+            await self.stop(rt.manifest)
+            closed.append(rt.manifest.id)
+            excess -= 1
+        return closed
 
     # ---------- выгрузка простаивающих ----------
     async def _is_playing(self, rt: AppRuntime) -> bool:

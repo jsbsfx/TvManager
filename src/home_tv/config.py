@@ -55,6 +55,9 @@ def default_path() -> Path:
     return REPO_DEFAULT if REPO_DEFAULT.is_file() else INSTALLED_DEFAULT
 
 
+AUTOCLOSE_MIN = (0, 5, 10, 15, 30, 60, 120)  # 0 — не закрывать
+
+
 class Config:
     """Слитая конфигурация с сохранением UI-настроек отдельно."""
 
@@ -95,6 +98,8 @@ class Config:
             "parallax": lambda v: isinstance(v, bool),
             "background": lambda v: isinstance(v, str) and len(v) < 32,
             "columns": lambda v: v in (4, 5) and not isinstance(v, bool),
+            "autoclose_min": lambda v: v in AUTOCLOSE_MIN and not isinstance(v, bool),
+            "max_apps": lambda v: isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 10,
             "order": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,
             "hidden": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,
         }

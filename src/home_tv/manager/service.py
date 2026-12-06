@@ -37,14 +37,23 @@ class Manager:
             window_timeout=float(config.get("apps.window_timeout_s", 45)),
             stop_timeout=float(config.get("apps.stop_timeout_s", 8)),
             crash_retries=int(config.get("apps.crash_retries", 2)),
-            unload_after_s=(60.0 * float(config.get("apps.unload_after_min", 0))
-                            if config.get("apps.background_policy", "keep") == "unload" else 0.0),
+            unload_after_s=self._autoclose_s(),
             keep_alive=list(config.get("apps.keep_alive", [])),
             wake_on_play=bool(config.get("apps.wake_on_play", True)),
+            max_apps=int(config.get("ui.max_apps", 0) or 0),
         )
         self.weather = Weather(config, self.broadcast)
         self._power_key_at = 0.0
         self.airplay = AirPlayWatcher(self._airplay_start, self._airplay_end)
+
+    def _autoclose_s(self) -> float:
+        """Автозакрытие фоновых: из настроек лаунчера (ui.autoclose_min), иначе из [apps]."""
+        ui = self.config.get("ui.autoclose_min")
+        if isinstance(ui, int) and not isinstance(ui, bool):
+            return 60.0 * ui
+        if self.config.get("apps.background_policy", "keep") != "unload":
+            return 0.0
+        return 60.0 * float(self.config.get("apps.unload_after_min", 0))
 
     async def _airplay_start(self) -> None:
         await self.lifecycle.pause_foreground()
@@ -223,7 +232,16 @@ class Manager:
             await self.broadcast("ui.changed", self.config.get("ui", {}))
             if params.get("key") in ("order", "hidden"):
                 await self.broadcast("apps.changed", {})
+            if params.get("key") == "autoclose_min":
+                self.lifecycle.unload_after_s = self._autoclose_s()
+            if params.get("key") == "max_apps":
+                self.lifecycle.max_apps = int(params["value"])
             return self.config.get("ui", {})
+        if method == "apps.stop_all":
+            stopped = await self.lifecycle.stop_all()
+            await self.broadcast("toast", {"message": f"Закрыто приложений: {len(stopped)}" if stopped
+                                           else "Открытых приложений нет"})
+            return {"stopped": stopped}
         raise protocol.ProtocolError("unknown_method", f"неизвестный метод {method}")
 
     async def play_pause(self) -> bool:

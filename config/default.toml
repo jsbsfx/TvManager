@@ -53,6 +53,12 @@ stop_timeout_s = 8
 crash_retries = 2
 
 [ui]
+# Сколько приложений держать открытыми (1–10): при открытии лишнего закрывается то,
+# что дольше всех в фоне. Не считаются службы и keep_alive. Меняется в настройках лаунчера.
+max_apps = 3
+# Автозакрытие приложения, простаивающего в фоне без воспроизведения (мин; 0 — выкл.;
+# 5/10/15/30/60/120). Имеет приоритет над [apps] background_policy/unload_after_min.
+autoclose_min = 30
 theme = "dark"
 animations = "full"     # full | reduced | off
 show_clock = true

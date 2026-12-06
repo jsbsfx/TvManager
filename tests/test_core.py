@@ -461,3 +461,64 @@ def test_kodi_adapter_explicit_pause(monkeypatch):
         server.close()
     asyncio.run(scenario())
     assert ("Player.PlayPause", {"playerid": 1, "play": False}) in state["calls"]
+
+
+def test_max_apps_closes_oldest_background(tmp_path):
+    from home_tv.manager.lifecycle import Lifecycle, State
+
+    async def emit(*_a):
+        pass
+
+    lc = Lifecycle(emit, keep_alive=["youtube"], max_apps=2)
+    stopped = []
+
+    async def fake_stop(m):
+        stopped.append(m.id)
+        lc.runtimes[m.id].state = State.STOPPED
+    playing = {"music": True}
+
+    async def fake_playing(rt):
+        return playing.get(rt.manifest.id, False)
+    lc.stop, lc._is_playing = fake_stop, fake_playing
+    for app_id, since in (("old", 1.0), ("music", 0.5), ("newer", 5.0), ("youtube", 0.1)):
+        rt = lc.runtime(parse_manifest(good(app_id), tmp_path / app_id))
+        rt.state, rt.background_since = State.BACKGROUND, since
+    # открыто old, music, newer (+ youtube вне счёта); открываем 4-е при лимите 2 →
+    # нужно закрыть 2: music играет — пропуск; закрываются old и newer
+    assert asyncio.run(lc.enforce_limit("new")) == ["old", "newer"]
+    assert "youtube" not in stopped and "music" not in stopped
+    lc.max_apps = 0
+    assert asyncio.run(lc.enforce_limit("x")) == []
+
+
+def test_stop_all_skips_services(tmp_path):
+    from home_tv.manager.lifecycle import Lifecycle, State
+
+    async def emit(*_a):
+        pass
+    lc = Lifecycle(emit)
+    stopped = []
+
+    async def fake_stop(m):
+        stopped.append(m.id)
+
+    async def fake_show():
+        pass
+    lc.stop, lc.show_launcher = fake_stop, fake_show
+    for app_id, kind, st in (("a", "app", State.BACKGROUND), ("b", "app", State.FOREGROUND),
+                             ("svc", "service", State.RUNNING), ("c", "app", State.STOPPED)):
+        rt = lc.runtime(parse_manifest(good(app_id, kind=kind), tmp_path / app_id))
+        rt.state = st
+    assert asyncio.run(lc.stop_all()) == ["a", "b"]
+
+
+def test_ui_autoclose_and_max_apps_validation(tmp_path):
+    cfg = Config({"ui": {}}, tmp_path / "ui.json")
+    cfg.set_ui("autoclose_min", 0)
+    cfg.set_ui("autoclose_min", 120)
+    cfg.set_ui("max_apps", 10)
+    for key, bad in (("autoclose_min", 7), ("autoclose_min", True), ("max_apps", 0),
+                     ("max_apps", 11), ("max_apps", "3")):
+        with pytest.raises(ValueError):
+            cfg.set_ui(key, bad)
+    assert json.loads((tmp_path / "ui.json").read_text()) == {"autoclose_min": 120, "max_apps": 10}

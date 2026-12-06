@@ -201,6 +201,10 @@ class Bridge(QObject):
         self._send("power", {"action": action, "confirm": confirm})
 
     @Slot()
+    def stopAll(self):
+        self._send("apps.stop_all")
+
+    @Slot()
     def webRemote(self):
         self._send("webremote.show")
 
