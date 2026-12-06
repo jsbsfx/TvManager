@@ -44,7 +44,25 @@ class Manager:
         )
         self.weather = Weather(config, self.broadcast)
         self._power_key_at = 0.0
+        self._home_at = 0.0
+        self._home_from: str | None = None
         self.airplay = AirPlayWatcher(self._airplay_start, self._airplay_end)
+
+    async def home_pressed(self) -> dict:
+        """«Домой»: одно нажатие — лаунчер; второе в течение remote.home_double_press_s —
+        переключение на предыдущее приложение (то, что было на экране до текущего)."""
+        now = time.monotonic()
+        window = float(self.config.get("remote.home_double_press_s", 0.6))
+        if self._home_at and now - self._home_at <= window:
+            self._home_at = 0.0
+            target = self.lifecycle.previous_app(self._home_from)
+            if target and target in self.registry.apps:
+                await self.broadcast("toast", {"message": f"→ {self.registry.apps[target].name}"})
+                return await self.lifecycle.launch(self.registry.apps[target])
+            return {"status": "no_previous"}
+        self._home_at = now
+        self._home_from = self.lifecycle.foreground
+        return await self.lifecycle.home()
 
     def _keep_alive(self) -> list[str]:
         """[apps] keep_alive (YouTube для трансляций), если не выключено в настройках (ui.keep_alive)."""
@@ -142,7 +160,7 @@ class Manager:
         if method == "app.stop":
             return await self.lifecycle.stop(self._app(params))
         if method == "home":
-            return await self.lifecycle.home()
+            return await self.home_pressed()
         if method == "status":
             return {
                 "foreground": self.lifecycle.foreground,
@@ -199,7 +217,7 @@ class Manager:
             if name == "playpause":
                 return {"ok": await self.play_pause()}
             if name == "home":
-                return await self.lifecycle.home()
+                return await self.home_pressed()
             try:
                 return {"ok": await inputs.key(str(name))}
             except ValueError as exc:

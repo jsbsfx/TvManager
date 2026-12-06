@@ -562,3 +562,21 @@ def test_max_apps_waits_for_new_app_on_screen(tmp_path):
         assert await task == ["old"]
         assert order == [("shown", "new"), ("stop", "old")]
     asyncio.run(scenario())
+
+
+def test_previous_app_for_double_home(tmp_path):
+    from home_tv.manager.lifecycle import Lifecycle, State
+
+    async def emit(*_a):
+        pass
+    lc = Lifecycle(emit)
+    for app_id in ("plex", "youtube", "kodi"):
+        lc.runtime(parse_manifest(good(app_id), tmp_path / app_id)).state = State.BACKGROUND
+    lc.recent = ["kodi", "youtube", "plex"]          # kodi — последнее на экране
+    assert lc.previous_app("kodi") == "youtube"       # из Kodi — в YouTube
+    assert lc.previous_app(None) == "kodi"            # из лаунчера — в последнее
+    lc.runtimes["youtube"].state = State.STOPPED      # закрытые пропускаются
+    assert lc.previous_app("kodi") == "plex"
+    lc.runtimes["plex"].state = State.STOPPED
+    assert lc.previous_app("kodi") == "kodi"
+    assert Lifecycle(emit).previous_app(None) is None

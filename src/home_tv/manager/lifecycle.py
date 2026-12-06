@@ -96,6 +96,7 @@ class Lifecycle:
         self.max_apps = max_apps  # сколько приложений держать открытыми (0 — без ограничения)
         self.runtimes: dict[str, AppRuntime] = {}
         self.foreground: str | None = None  # None = лаунчер
+        self.recent: list[str] = []  # недавно бывшие на экране приложения, первое — последнее
 
     def runtime(self, manifest: Manifest) -> AppRuntime:
         rt = self.runtimes.get(manifest.id)
@@ -231,6 +232,7 @@ class Lifecycle:
             await audio.mute_streams(rt.all_pids(), False, rt.manifest.media_match)
             rt.muted_by_manager = False
         self.foreground = rt.manifest.id
+        self.recent = [rt.manifest.id] + [x for x in self.recent if x != rt.manifest.id][:19]
         rt.background_since = None
         rt.crashes = 0
         await self._set(rt, State.FOREGROUND)
@@ -271,6 +273,15 @@ class Lifecycle:
         if found:
             await windows.activate(found[0].wid)
         await self.emit("launcher.show", {})
+
+    def previous_app(self, current: str | None) -> str | None:
+        """Приложение, бывшее на экране до `current` (и ещё открытое), иначе само `current`."""
+        alive = [x for x in self.recent if x in self.runtimes
+                 and self.runtimes[x].state in (State.BACKGROUND, State.FOREGROUND, State.RUNNING)]
+        for x in alive:
+            if x != current:
+                return x
+        return current if current in alive else None
 
     async def home(self) -> dict:
         result = await self.pause_foreground()
