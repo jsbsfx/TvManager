@@ -42,6 +42,7 @@ FocusScope {
     }
 
     readonly property var rows: [
+        { key: "stop_all", title: "Закрыть все приложения", danger: true, value: closing ? "закрываю…" : (openCount() > 0 ? "открыто: " + openCount() : "нет открытых") },
         { key: "theme", title: "Тема", value: label({ dark: "Тёмная", light: "Светлая" }, ui.theme || "dark") },
         { key: "animations", title: "Анимации", value: label({ full: "Полные", reduced: "Сниженные", off: "Выключены" }, ui.animations || "full") },
         { key: "parallax", title: "Параллакс плиток", value: ui.parallax === false ? "Выкл" : "Вкл" },
@@ -56,8 +57,7 @@ FocusScope {
         { key: "hostname", title: "Имя устройства", value: net.hostname || "" },
         { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
         { key: "keep_alive", title: "YouTube для трансляций", value: ui.keep_alive === false ? "закрывать как все" : "не закрывать" },
-        { key: "max_apps", title: "Открытых приложений", value: maxAppsLabel(ui.max_apps) },
-        { key: "stop_all", title: "Закрыть все приложения", danger: true, value: closing ? "закрываю…" : (openCount() > 0 ? "открыто: " + openCount() : "нет открытых") }
+        { key: "max_apps", title: "Открытых приложений", value: maxAppsLabel(ui.max_apps) }
     ]
 
     // rows пересчитывается при любом изменении настроек — ListView сбрасывает currentIndex на 0.
