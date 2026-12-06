@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Home TV">
+<meta name="theme-color" content="#0e0f13" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+<title>Home TV — пульт</title>
+</head>
+<body>
+<header class="top">
+  <div class="title"><span id="dot" class="dot"></span><span id="now">Home TV</span></div>
+  <button id="btnMore" class="icon-btn" aria-label="Ещё">⋯</button>
+</header>
+
+<!-- Сопряжение -->
+<main id="pair" class="screen" hidden>
+  <h1>Подключение пульта</h1>
+  <p class="muted">Нажмите кнопку — на телевизоре появится шестизначный код. Код действует 2 минуты.</p>
+  <button id="btnShowPin" class="primary wide">Показать код на ТВ</button>
+  <form id="pairForm" autocomplete="off">
+    <input id="pin" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code"
+           placeholder="••••••" aria-label="Код с экрана">
+    <input id="devName" class="field" maxlength="40" placeholder="Название устройства" aria-label="Название устройства">
+    <button class="primary wide" type="submit">Подключить</button>
+  </form>
+  <p id="pairMsg" class="msg" role="status"></p>
+</main>
+
+<!-- Пульт -->
+<main id="remote" class="screen" hidden>
+  <div id="offline" class="banner" hidden>Нет связи с телевизором…</div>
+
+  <div class="pad" id="pad">
+    <button class="dir up" data-key="up" aria-label="Вверх"><span>▲</span></button>
+    <button class="dir left" data-key="left" aria-label="Влево"><span>◀</span></button>
+    <button class="ok" data-key="ok" aria-label="OK">OK</button>
+    <button class="dir right" data-key="right" aria-label="Вправо"><span>▶</span></button>
+    <button class="dir down" data-key="down" aria-label="Вниз"><span>▼</span></button>
+  </div>
+
+  <div class="row">
+    <button class="round" data-key="back" aria-label="Назад">‹<small>Назад</small></button>
+    <button class="round" data-key="home" aria-label="Домой">⌂<small>Домой</small></button>
+    <button class="round" data-key="menu" aria-label="Меню">≡<small>Меню</small></button>
+  </div>
+  <div class="row">
+    <button class="round" data-key="rewind" data-repeat aria-label="Назад по видео">⏪</button>
+    <button class="round big" data-key="playpause" aria-label="Пауза или воспроизведение">⏯</button>
+    <button class="round" data-key="forward" data-repeat aria-label="Вперёд по видео">⏩</button>
+  </div>
+  <div class="row vol">
+    <button class="pill" data-vol="-5" data-repeat aria-label="Тише">−</button>
+    <button class="pill" id="btnMute" aria-label="Без звука"><span id="volLabel">🔈</span></button>
+    <button class="pill" data-vol="5" data-repeat aria-label="Громче">+</button>
+  </div>
+
+  <form id="textForm" class="textrow" autocomplete="off">
+    <input id="text" class="field" maxlength="256" placeholder="Ввести текст на ТВ" enterkeyhint="send" aria-label="Текст">
+    <button type="button" class="pill small" data-key="backspace" data-repeat aria-label="Стереть">⌫</button>
+    <button class="pill small" type="submit">↵</button>
+  </form>
+
+  <h2>Приложения</h2>
+  <div id="apps" class="apps"></div>
+</main>
+
+<!-- Ещё -->
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-body">
+    <div class="sheet-head"><h2>Ещё</h2><button id="btnClose" class="icon-btn" aria-label="Закрыть">✕</button></div>
+
+    <button id="btnSleep" class="danger wide">Перевести ТВ в сон</button>
+
+    <h3>Как приложение на iPhone</h3>
+    <p class="muted">Safari → «Поделиться» → «На экран „Домой“». Пульт откроется без адресной строки.</p>
+
+    <h3>Защищённое подключение (HTTPS)</h3>
+    <p class="muted" id="tlsText">Необязательно. Скачайте сертификат телевизора, затем: Настройки → Основные → VPN и управление устройством → установить профиль; Настройки → Основные → Об этом устройстве → Доверие сертификатам → включить «Home TV Local CA». После этого откройте пульт по адресу <span id="httpsUrl"></span>.</p>
+    <a class="secondary wide" href="/ca.crt" download>Скачать сертификат</a>
+
+    <h3>Подключённые устройства</h3>
+    <ul id="devices" class="devices"></ul>
+    <button id="btnLogout" class="secondary wide">Отключить это устройство</button>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

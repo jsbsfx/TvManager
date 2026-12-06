@@ -36,6 +36,7 @@ PKGS=(
   edid-decode libinput-tools evtest v4l-utils cec-utils bluez
   fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
   python3-venv flatpak mpv scrot avahi-utils
+  python3-fastapi python3-uvicorn python3-websockets python3-qrcode python3-cryptography
   uxplay avahi-daemon gstreamer1.0-plugins-bad gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-vaapi gstreamer1.0-x gstreamer1.0-gl
   python3-pyside6.qtquick python3-pyside6.qtqml python3-pyside6.qtgui python3-pyside6.qtnetwork python3-pyside6.qtsvg qt6-svg-plugins
   qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-effects qml6-module-qtquick-shapes qml6-module-qtquick-controls
@@ -141,7 +142,7 @@ sudo chown -R "$TV_USER:$TV_USER" "$TV_HOME/.config" "$TV_HOME/.local" 2>/dev/nu
 TV_UID=$(id -u "$TV_USER")
 as_tv() { sudo -u "$TV_USER" XDG_RUNTIME_DIR="/run/user/$TV_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TV_UID/bus" "$@"; }
 as_tv systemctl --user daemon-reload
-as_tv systemctl --user enable home-tv-manager.service home-tv-launcher.service home-tv-airplay.service >/dev/null
+as_tv systemctl --user enable home-tv-manager.service home-tv-launcher.service home-tv-airplay.service home-tv-webremote.service >/dev/null
 
 sudo systemctl daemon-reload
 if pgrep -u "$TV_USER" -x openbox >/dev/null; then
@@ -149,6 +150,7 @@ if pgrep -u "$TV_USER" -x openbox >/dev/null; then
   as_tv systemctl --user restart home-tv-manager.service
   as_tv systemctl --user restart home-tv-launcher.service
   as_tv systemctl --user restart home-tv-airplay.service
+  as_tv systemctl --user restart home-tv-webremote.service
   as_tv env DISPLAY=:0 XAUTHORITY="$TV_HOME/.Xauthority" openbox --reconfigure 2>/dev/null || true
 fi
 [ -d "$BACKUP" ] && log "Резервные копии: $BACKUP"

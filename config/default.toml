@@ -79,8 +79,11 @@ require_pin = true
 hls = true  # AirPlay-видео (YouTube на iPhone) потоком HLS
 
 [webremote]
+# Пульт в браузере телефона. Порт 8080 занят веб-сервером Kodi.
 enabled = true
-port = 8080
+http_port = 8088
+https_port = 8443     # 0 — без HTTPS
+pin_ttl_s = 120
 
 [weather]
 enabled = true

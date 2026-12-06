@@ -94,6 +94,13 @@ class MprisAdapter(BaseAdapter):
                 await _gdbus(name, MPRIS_PATH, "org.mpris.MediaPlayer2.Player.Play")
         return bool(names)
 
+    async def play_pause(self, rt: "AppRuntime") -> bool:
+        names = await self._find(rt)
+        for name in names[:1]:
+            code, _ = await _gdbus(name, MPRIS_PATH, "org.mpris.MediaPlayer2.Player.PlayPause")
+            return code == 0
+        return False
+
     async def status(self, rt: "AppRuntime") -> dict:
         names = await self._find(rt)
         if not names:

@@ -1,0 +1,187 @@
+"use strict";
+// Веб-пульт Home TV. Весь текст из сети выводится через textContent; команды — по WebSocket.
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const HDR = { "Content-Type": "application/json", "X-Home-TV": "1" };
+  let ws = null, wsDelay = 500, state = { apps: [], audio: {}, foreground: null, manager: false }, paired = false;
+
+  function toast(msg, ms = 2200) {
+    const t = $("toast"); t.textContent = msg; t.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), ms);
+  }
+  async function api(path, body) {
+    const r = await fetch(path, body === undefined ? { credentials: "same-origin" }
+      : { method: "POST", headers: HDR, body: JSON.stringify(body), credentials: "same-origin" });
+    let data = {}; try { data = await r.json(); } catch (e) { /* пусто */ }
+    if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+    return data;
+  }
+
+  // ---------- экраны ----------
+  function show(which) {
+    $("pair").hidden = which !== "pair";
+    $("remote").hidden = which !== "remote";
+    $("btnMore").hidden = which !== "remote";
+  }
+  async function init() {
+    try {
+      const s = await api("/api/session");
+      paired = s.paired;
+      if (paired) { show("remote"); connect(); } else { show("pair"); }
+    } catch (e) {
+      show("pair"); $("pairMsg").textContent = "Телевизор недоступен";
+    }
+    const host = location.hostname;
+    $("httpsUrl").textContent = "https://" + host + ":8443/";
+    if (location.protocol === "https:") $("tlsText").textContent = "Подключение уже защищено (HTTPS).";
+    if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    $("devName").value = /iPad/.test(navigator.userAgent) ? "iPad" : /iPhone/.test(navigator.userAgent) ? "iPhone" : "Телефон";
+  }
+
+  // ---------- сопряжение ----------
+  $("btnShowPin").addEventListener("click", async () => {
+    $("pairMsg").className = "msg";
+    try { await api("/api/pair/start", {}); $("pairMsg").textContent = "Код показан на телевизоре"; $("pin").focus(); }
+    catch (e) { $("pairMsg").className = "msg err"; $("pairMsg").textContent = e.message; }
+  });
+  $("pairForm").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const pin = $("pin").value.replace(/\D/g, "");
+    if (pin.length !== 6) { $("pairMsg").className = "msg err"; $("pairMsg").textContent = "Введите 6 цифр"; return; }
+    try {
+      await api("/api/pair/confirm", { pin, name: $("devName").value.trim() || "Телефон" });
+      $("pin").value = ""; paired = true; show("remote"); connect(); toast("Пульт подключён");
+    } catch (e) { $("pairMsg").className = "msg err"; $("pairMsg").textContent = e.message; $("pin").value = ""; }
+  });
+  $("pin").addEventListener("input", () => { if ($("pin").value.replace(/\D/g, "").length === 6) $("pairForm").requestSubmit(); });
+
+  // ---------- WebSocket ----------
+  function connect() {
+    if (ws && ws.readyState <= 1) return;
+    ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+    ws.onopen = () => { wsDelay = 500; $("offline").hidden = true; };
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.type === "state") { state = m; render(); }
+      else if (m.type === "error") toast(m.message);
+      else if (m.type === "ack" && m.cmd === "text") toast("Текст отправлен", 1200);
+    };
+    ws.onclose = (ev) => {
+      $("dot").classList.remove("on");
+      if (!paired) return;
+      if (ev.code === 4401) { paired = false; show("pair"); $("pairMsg").textContent = "Устройство не подключено"; return; }
+      $("offline").hidden = false;
+      setTimeout(connect, wsDelay); wsDelay = Math.min(5000, wsDelay * 2);
+    };
+  }
+  function send(obj) {
+    if (ws && ws.readyState === 1) { ws.send(JSON.stringify(obj)); return true; }
+    toast("Нет связи с телевизором"); return false;
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && paired) connect(); });
+
+  // ---------- состояние ----------
+  const HEX = /^#[0-9a-fA-F]{6}$/;
+  function render() {
+    $("dot").classList.toggle("on", !!state.manager);
+    $("offline").hidden = !!state.manager;
+    const fg = state.apps.find((a) => a.id === state.foreground);
+    $("now").textContent = fg ? fg.name : "Home TV";
+    const a = state.audio || {};
+    $("volLabel").textContent = !a.available ? "🔈" : a.muted ? "🔇 выкл" : "🔊 " + a.volume;
+
+    const box = $("apps"); box.replaceChildren();
+    for (const app of state.apps) {
+      const b = document.createElement("button");
+      b.className = "app" + (app.state === "running" ? " running" : "") + (app.id === state.foreground ? " fg" : "");
+      const ic = document.createElement("div"); ic.className = "ic";
+      const c = Array.isArray(app.colors) ? app.colors.filter((x) => HEX.test(x)) : [];
+      ic.style.background = c.length >= 2 ? `linear-gradient(135deg, ${c[0]}, ${c[1]})` : (c[0] || "#3a3a44");
+      if (app.icon) { const img = document.createElement("img"); img.alt = ""; img.src = "/apps/" + encodeURIComponent(app.id) + "/icon"; ic.append(img); }
+      else { const l = document.createElement("b"); l.textContent = (app.name || "?").slice(0, 1); ic.append(l); }
+      const name = document.createElement("span"); name.textContent = app.name;
+      b.append(ic, name);
+      b.addEventListener("click", () => { if (send({ cmd: "launch", id: app.id })) toast("Открываю «" + app.name + "»", 1500); });
+      box.append(b);
+    }
+  }
+
+  // ---------- кнопки с повтором при удержании ----------
+  function bindPress(el, action, repeat) {
+    let t1 = 0, t2 = 0;
+    const stop = () => { clearTimeout(t1); clearInterval(t2); el.classList.remove("pressed"); };
+    el.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault(); el.classList.add("pressed"); action();
+      if (repeat) t1 = setTimeout(() => (t2 = setInterval(action, 110)), 420);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((e) => el.addEventListener(e, stop));
+    el.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+  document.querySelectorAll("[data-key]").forEach((el) => {
+    const key = el.dataset.key;
+    const repeat = el.classList.contains("dir") || el.hasAttribute("data-repeat");
+    bindPress(el, () => send({ cmd: "key", key }), repeat);
+  });
+  document.querySelectorAll("[data-vol]").forEach((el) => {
+    const delta = parseInt(el.dataset.vol, 10);
+    bindPress(el, () => send({ cmd: "volume", delta }), true);
+  });
+  bindPress($("btnMute"), () => send({ cmd: "mute" }), false);
+
+  // свайпы по кругу крестовины — как на тачпаде пульта Apple TV
+  (() => {
+    const pad = $("pad"); let sx = 0, sy = 0, moved = false;
+    pad.addEventListener("touchstart", (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; moved = false; }, { passive: true });
+    pad.addEventListener("touchmove", (e) => {
+      const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 48) return;
+      moved = true; sx = t.clientX; sy = t.clientY;
+      send({ cmd: "key", key: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up") });
+    }, { passive: true });
+  })();
+
+  // ---------- текст ----------
+  $("textForm").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const text = $("text").value;
+    if (!text) { send({ cmd: "key", key: "ok" }); return; }
+    if (send({ cmd: "text", text: text.slice(0, 256) })) $("text").value = "";
+  });
+
+  // ---------- лист «Ещё» ----------
+  async function loadDevices() {
+    const ul = $("devices"); ul.replaceChildren();
+    try {
+      const d = await api("/api/devices");
+      for (const dev of d.devices) {
+        const li = document.createElement("li");
+        const info = document.createElement("div");
+        const n = document.createElement("div"); n.textContent = dev.name + (dev.id === d.current ? " (это устройство)" : "");
+        const s = document.createElement("small"); s.textContent = "с " + new Date(dev.created * 1000).toLocaleDateString("ru-RU");
+        info.append(n, s); li.append(info);
+        if (dev.id !== d.current) {
+          const b = document.createElement("button"); b.textContent = "Отключить";
+          b.addEventListener("click", async () => {
+            if (!confirm("Отключить «" + dev.name + "»?")) return;
+            try { await api("/api/devices/" + encodeURIComponent(dev.id) + "/revoke", {}); loadDevices(); } catch (e) { toast(e.message); }
+          });
+          li.append(b);
+        }
+        ul.append(li);
+      }
+    } catch (e) { toast(e.message); }
+  }
+  $("btnMore").addEventListener("click", () => { $("sheet").hidden = false; loadDevices(); });
+  $("btnClose").addEventListener("click", () => ($("sheet").hidden = true));
+  $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) $("sheet").hidden = true; });
+  $("btnSleep").addEventListener("click", () => {
+    if (confirm("Перевести телевизор в сон?")) { send({ cmd: "sleep", confirm: true }); $("sheet").hidden = true; }
+  });
+  $("btnLogout").addEventListener("click", async () => {
+    if (!confirm("Отключить это устройство? Для повторного подключения понадобится код с экрана.")) return;
+    try { await api("/api/logout", {}); } catch (e) { /* всё равно выходим */ }
+    paired = false; if (ws) ws.close(); $("sheet").hidden = true; show("pair");
+  });
+
+  init();
+})();

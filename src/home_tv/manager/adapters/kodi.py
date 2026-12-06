@@ -87,6 +87,15 @@ class KodiAdapter(BaseAdapter):
         except (OSError, asyncio.TimeoutError, RuntimeError, ConnectionError):
             return False
 
+    async def play_pause(self, rt: "AppRuntime") -> bool:
+        try:
+            speeds = await player_speeds()
+            for pid in speeds:
+                await rpc("Player.PlayPause", {"playerid": pid, "play": "toggle"})
+            return bool(speeds)
+        except (OSError, asyncio.TimeoutError, RuntimeError, ConnectionError):
+            return False
+
     async def status(self, rt: "AppRuntime") -> dict:
         try:
             speeds = await player_speeds()

@@ -359,4 +359,57 @@ Window {
             function onAudioEvent() { if (osd.a.available) { osd.mode = "volume"; osd.flash(2000) } }
         }
     }
+
+    // ---------- код сопряжения веб-пульта (поверх любых приложений, фокус не забирает) ----------
+    Window {
+        id: pairWin
+        property var d: ({})
+        property int left: 0
+        flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
+        width: 1120; height: 560
+        x: (Screen.width - width) / 2; y: (Screen.height - height) / 2
+        color: theme.dark ? "#1c1c22" : "#f4f4f7"
+        visible: false
+        Timer { id: pairTick; interval: 1000; repeat: true
+                onTriggered: { pairWin.left -= 1; if (pairWin.left <= 0) { stop(); pairWin.visible = false } } }
+        Rectangle {   // QR: тёмные модули на белом с полями
+            id: qrBox
+            x: 48; anchors.verticalCenter: parent.verticalCenter
+            width: 464; height: 464; radius: 18; color: "white"
+            Canvas {
+                id: qrCanvas
+                anchors.centerIn: parent
+                width: 400; height: 400
+                onPaint: {
+                    var ctx = getContext("2d"); ctx.reset()
+                    ctx.fillStyle = "white"; ctx.fillRect(0, 0, width, height)
+                    var rows = pairWin.d.qr || []; var n = rows.length; if (!n) return
+                    var m = Math.floor(width / n), off = Math.floor((width - m * n) / 2)
+                    ctx.fillStyle = "black"
+                    for (var r = 0; r < n; r++)
+                        for (var c = 0; c < rows[r].length; c++)
+                            if (rows[r][c] === "1") ctx.fillRect(off + c * m, off + r * m, m, m)
+                }
+            }
+        }
+        Column {
+            anchors { left: qrBox.right; leftMargin: 56; right: parent.right; rightMargin: 48; verticalCenter: parent.verticalCenter }
+            spacing: 18
+            Text { text: "Веб-пульт"; color: theme.text; font.pixelSize: 48; font.weight: Font.Bold }
+            Text { width: parent.width; wrapMode: Text.WordWrap; color: theme.sub; font.pixelSize: 26
+                   text: "Наведите камеру iPhone на QR-код или откройте адрес в Safari и введите код:" }
+            Text { text: pairWin.d.url || ""; color: theme.text; font.pixelSize: 28 }
+            Text { text: (pairWin.d.pin || "").replace(/(\d{3})(\d{3})/, "$1 $2"); color: theme.text
+                   font.pixelSize: 110; font.weight: Font.Bold; font.letterSpacing: 10 }
+            Text { text: "Код действует ещё " + pairWin.left + " с"; color: theme.sub; font.pixelSize: 24 }
+        }
+        Connections {
+            target: tv
+            function onPairingShow(data) {
+                pairWin.d = data; pairWin.left = data.ttl || 120
+                pairWin.visible = true; pairWin.raise(); qrCanvas.requestPaint(); pairTick.restart()
+            }
+            function onPairingHide() { pairTick.stop(); pairWin.visible = false }
+        }
+    }
 }

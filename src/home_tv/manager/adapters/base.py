@@ -35,5 +35,9 @@ class BaseAdapter:
     async def status(self, rt: "AppRuntime") -> dict:
         return {}
 
+    async def play_pause(self, rt: "AppRuntime") -> bool:
+        """Переключение по явной команде пользователя (кнопка Play/Pause веб-пульта)."""
+        return False
+
     async def healthcheck(self, rt: "AppRuntime") -> dict:
         return {"ok": True}

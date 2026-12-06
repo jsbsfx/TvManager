@@ -22,6 +22,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "home_tv.launcher" = ["qml/*.qml"]
+"home_tv.webremote" = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

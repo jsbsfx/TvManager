@@ -4,8 +4,8 @@
 и TV Manager, управляющий приложениями. Всё — с пульта.
 
 **Статус:** работают Plex HTPC, YouTube (VacuumTube), Lampa (Chromium-киоск + TorrServer),
-Steam Link, RetroArch, Kodi и приёмник AirPlay (UxPlay). Ещё не сделаны: HDRezka, Кинопоиск/
-RUTUBE/VK (Waydroid), веб-пульт, заставки, привязка Bluetooth-геймпадов из настроек лаунчера. Подробности и что не проверено — `docs/decisions.md`.
+Steam Link, RetroArch, Kodi, приёмник AirPlay (UxPlay) и веб-пульт. Ещё не сделаны: HDRezka, Кинопоиск/
+RUTUBE/VK (Waydroid), заставки, привязка Bluetooth-геймпадов из настроек лаунчера. Подробности и что не проверено — `docs/decisions.md`.
 
 ## Установка / обновление
 ```bash
@@ -30,6 +30,12 @@ home-tv-doctor              # диагностика (запускать от п
 ## AirPlay
 iPhone/iPad: Пункт управления → «Повтор экрана» → «Home TV». PIN для первого подключения
 показан на плитке «AirPlay». Служба: `systemctl --user status home-tv-airplay` (от пользователя tv).
+
+## Веб-пульт
+Настройки лаунчера → «Веб-пульт с телефона» → на ТВ появятся QR-код и шестизначный код (2 минуты).
+Отсканируйте QR камерой iPhone (откроется `http://<IP>:8088/`) и введите код. Дальше Safari →
+«Поделиться» → «На экран „Домой“». HTTPS (`:8443`) необязателен: нужен сертификат «Home TV Local CA»
+со страницы пульта («⋯»). Порт 8080 занят Kodi. Служба: `systemctl --user status home-tv-webremote`.
 
 ## Структура
 - `src/home_tv/manager` — TV Manager (IPC, жизненный цикл, окна, звук, питание, адаптеры)

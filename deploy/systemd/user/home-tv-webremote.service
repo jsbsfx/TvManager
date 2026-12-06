@@ -1,0 +1,18 @@
+[Unit]
+Description=Home TV — веб-пульт (HTTP 8088 / HTTPS 8443, только локальная сеть)
+PartOf=home-tv-session.target
+After=home-tv-manager.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/opt/home-tv/bin/home-tv-webremote
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0077
+
+[Install]
+WantedBy=home-tv-session.target

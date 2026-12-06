@@ -32,6 +32,7 @@ FocusScope {
         { key: "columns", title: "Плиток в ряд", value: ui.columns === 4 ? "4 (крупнее)" : "5" },
         { key: "volume", title: "Громкость", value: aud.available ? (aud.muted ? "Без звука" : aud.volume + "%") : "нет выхода" },
         { key: "reorder", title: "Порядок плиток", value: "OK — переместить выбранную" },
+        { key: "webremote", title: "Веб-пульт с телефона", value: "OK — показать код и QR" },
         { key: "network", title: "Сеть", value: (net.addresses || []).map(function (a) { return a.iface + " " + a.ip }).join(", ") || "нет подключения" },
         { key: "hostname", title: "Имя устройства", value: net.hostname || "" }
     ]
@@ -92,6 +93,7 @@ FocusScope {
             function activate() {
                 var k = root.rows[currentIndex].key
                 if (k === "reorder") { root.opacity = 0; root.reorderRequested() }
+                else if (k === "webremote") tv.webRemote()
                 else if (k === "volume") tv.volumeMute()
                 else root.change(1)
             }

@@ -16,7 +16,8 @@ from typing import Any
 from .. import __version__, protocol
 from ..config import Config
 from ..registry import Registry, is_installed
-from . import audio, power
+from . import audio, inputs, power
+from .adapters import get_adapter
 from .airplay_watch import AirPlayWatcher
 from .lifecycle import Lifecycle
 from .proc import run
@@ -178,6 +179,40 @@ class Manager:
             self._power_key_at = now
             await self.broadcast("toast", {"message": "Нажмите Power ещё раз для сна"})
             return {"action": "armed"}
+        if method == "input.key":
+            name = params.get("key")
+            if name == "playpause":
+                return {"ok": await self.play_pause()}
+            if name == "home":
+                return await self.lifecycle.home()
+            try:
+                return {"ok": await inputs.key(str(name))}
+            except ValueError as exc:
+                raise protocol.ProtocolError("bad_params", str(exc)) from None
+        if method == "input.text":
+            try:
+                return {"ok": await inputs.type_text(params.get("text"))}
+            except ValueError as exc:
+                raise protocol.ProtocolError("bad_params", str(exc)) from None
+        if method == "pairing.show":
+            # веб-пульт просит показать PIN/QR на ТВ (поверх любого приложения, без смены фокуса)
+            pin, url, qr = params.get("pin", ""), params.get("url", ""), params.get("qr", [])
+            ttl = params.get("ttl", 120)
+            if not (isinstance(pin, str) and len(pin) <= 8 and pin.isdigit() or pin == ""):
+                raise protocol.ProtocolError("bad_params", "pin")
+            if not (isinstance(url, str) and len(url) <= 200 and isinstance(qr, list) and len(qr) <= 200
+                    and all(isinstance(r, str) and len(r) <= 200 and set(r) <= {"0", "1"} for r in qr)
+                    and isinstance(ttl, int) and 0 < ttl <= 600):
+                raise protocol.ProtocolError("bad_params", "url/qr/ttl")
+            await self.broadcast("pairing", {"pin": pin, "url": url, "qr": qr, "ttl": ttl})
+            return {"ok": True}
+        if method == "pairing.hide":
+            await self.broadcast("pairing.hide", {})
+            return {"ok": True}
+        if method == "webremote.show":
+            # пункт «Веб-пульт» в настройках лаунчера: процесс веб-пульта ответит pairing.show
+            await self.broadcast("webremote.show", {})
+            return {"ok": True}
         if method == "ui.get":
             return self.config.get("ui", {})
         if method == "ui.set":
@@ -190,6 +225,18 @@ class Manager:
                 await self.broadcast("apps.changed", {})
             return self.config.get("ui", {})
         raise protocol.ProtocolError("unknown_method", f"неизвестный метод {method}")
+
+    async def play_pause(self) -> bool:
+        app_id = self.lifecycle.foreground
+        rt = self.lifecycle.runtimes.get(app_id) if app_id else None
+        if rt is None:
+            return False
+        try:
+            if await get_adapter(rt.manifest.adapter).play_pause(rt):
+                return True
+        except Exception:
+            log.exception("адаптер %s: ошибка play_pause", rt.manifest.adapter)
+        return await inputs.raw_key("space")
 
     # ---------- соединения ----------
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:

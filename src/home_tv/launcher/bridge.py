@@ -20,6 +20,8 @@ class Bridge(QObject):
     showLauncher = Signal()
     audioEvent = Signal()
     weatherChanged = Signal()
+    pairingShow = Signal("QVariantMap")
+    pairingHide = Signal()
 
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
@@ -163,6 +165,10 @@ class Bridge(QObject):
             self.weatherChanged.emit()
         elif name == "toast":
             self.toast.emit(str(data.get("message", ""))[:200])
+        elif name == "pairing":
+            self.pairingShow.emit(data)
+        elif name == "pairing.hide":
+            self.pairingHide.emit()
         elif name == "launcher.show":
             self.showLauncher.emit()
             self._send("status")
@@ -193,6 +199,10 @@ class Bridge(QObject):
     @Slot(str, bool)
     def power(self, action: str, confirm: bool):
         self._send("power", {"action": action, "confirm": confirm})
+
+    @Slot()
+    def webRemote(self):
+        self._send("webremote.show")
 
     @Slot()
     def refresh(self):
