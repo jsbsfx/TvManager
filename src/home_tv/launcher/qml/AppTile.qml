@@ -40,6 +40,16 @@ Item {
         border.width: root.moving ? 4 : 0
         border.color: "#ffffff"
         clip: true
+        // Тень при фокусе — слой только у карточки: подпись под плиткой не обрезается
+        layer.enabled: root.focused && root.dur > 0
+        layer.effect: MultiEffect {
+            shadowEnabled: true
+            shadowColor: "#000000"
+            shadowOpacity: root.dark ? 0.65 : 0.35
+            shadowBlur: 0.9
+            shadowVerticalOffset: 14
+            autoPaddingEnabled: true
+        }
 
         Image {
             id: glyph
@@ -176,15 +186,5 @@ Item {
         width: parent.width
         anchors.top: card.bottom
         anchors.topMargin: Math.round(10 * root.k)
-    }
-
-    layer.enabled: root.focused && root.dur > 0
-    layer.effect: MultiEffect {
-        shadowEnabled: true
-        shadowColor: "#000000"
-        shadowOpacity: root.dark ? 0.65 : 0.35
-        shadowBlur: 0.9
-        shadowVerticalOffset: 14
-        autoPaddingEnabled: true
     }
 }
