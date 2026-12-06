@@ -16,7 +16,7 @@ from typing import Any
 from .. import __version__, display, protocol
 from ..config import Config
 from ..registry import Registry, is_installed
-from . import audio, inputs, power
+from . import audio, inputs, power, windows
 from .adapters import get_adapter
 from .airplay_watch import AirPlayWatcher
 from .fade import Fader
@@ -54,7 +54,7 @@ class Manager:
         self.airplay = AirPlayWatcher(self._airplay_start, self._airplay_end)
 
     # ---------- разрешение экрана ----------
-    DISPLAY_CONFIRM_S = 20
+    DISPLAY_CONFIRM_S = 15
 
     def display_status(self) -> dict:
         pend = self._display_pending
@@ -70,10 +70,18 @@ class Manager:
         (Plex HTPC) при смене режима экрана сами выходят на передний план — возвращаем лаунчер."""
         fg = self.lifecycle.foreground
         await self._restart_launcher()
-        for delay in (1.5, 2.5):
-            await asyncio.sleep(delay)
-            if fg is None and self.lifecycle.foreground is None:
-                await self.lifecycle.show_launcher()
+        if fg is not None:
+            return
+        # Plex HTPC несколько раз забирает фокус, пока перестраивается под новый режим —
+        # держим лаунчер впереди, пока идёт подтверждение (и не меньше 5 с), иначе OK уходит в Plex
+        loop = asyncio.get_running_loop()
+        end = loop.time() + 5
+        while (loop.time() < end or self._display_pending) and self.lifecycle.foreground is None:
+            await asyncio.sleep(0.3)
+            found = windows.match(await windows.list_windows(), title=self.lifecycle.launcher_title)
+            active = await windows.active_window_id()
+            if found and active and int(active, 16) != int(found[-1].wid, 16):
+                await windows.activate(found[-1].wid)
 
     async def _restart_launcher(self) -> None:
         # частая смена разрешения не должна упираться в StartLimitBurst юнита
