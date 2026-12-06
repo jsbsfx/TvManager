@@ -3,35 +3,171 @@
   "$id": "home-tv/manifest/v1",
   "title": "Home TV — манифест модуля приложения",
   "type": "object",
-  "required": ["schema_version", "id", "name", "category", "launch"],
+  "required": [
+    "schema_version",
+    "id",
+    "name",
+    "category",
+    "launch"
+  ],
   "properties": {
-    "schema_version": { "const": 1 },
-    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,47}$" },
-    "name": { "type": "string", "minLength": 1, "maxLength": 40 },
-    "version": { "type": "string" },
-    "category": { "enum": ["video", "music", "games", "streaming", "system", "android"] },
-    "kind": { "enum": ["app", "service"], "default": "app" },
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "version": {
+      "type": "string"
+    },
+    "category": {
+      "enum": [
+        "video",
+        "music",
+        "games",
+        "streaming",
+        "system",
+        "android"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "app",
+        "service"
+      ],
+      "default": "app"
+    },
     "launch": {
       "type": "object",
-      "required": ["argv"],
+      "required": [
+        "argv"
+      ],
       "properties": {
-        "argv": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
-        "shell": { "const": false }
+        "argv": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "shell": {
+          "const": false
+        }
       }
     },
-    "adapter": { "enum": ["generic", "mpris", "mpv", "kodi", "chromium", "waydroid", "steamlink", "retroarch", "airplay"] },
-    "capabilities": { "type": "array", "items": { "type": "string" },
-      "description": "Известные: pause, resume, status, focus, back, home, text_input, quality_limit_1080p, mpris. Неизвестные помечаются неподдерживаемыми." },
-    "input_profile": { "enum": ["remote", "remote+gamepad", "gamepad-passthrough", "android"] },
-    "icon": { "type": "string", "description": "Относительный путь внутри каталога модуля" },
-    "colors": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" } },
-    "tagline": { "type": "string", "maxLength": 120 },
-    "window": { "type": "object", "properties": {
-      "wm_class": { "type": "string", "description": "Регулярное выражение по WM_CLASS" },
-      "title": { "type": "string" }, "fullscreen": { "type": "boolean" }, "timeout_s": { "type": "number" },
-      "env": { "type": "object", "additionalProperties": { "type": "string" } } } },
-    "healthcheck": { "type": "object", "properties": { "binary": { "type": "string" } } },
-    "settings_schema": { "type": "object" },
-    "install": { "type": "object", "properties": { "hint": { "type": "string" }, "status": { "type": "string" } } }
+    "adapter": {
+      "enum": [
+        "generic",
+        "mpris",
+        "mpv",
+        "kodi",
+        "chromium",
+        "waydroid",
+        "steamlink",
+        "retroarch",
+        "airplay"
+      ]
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Известные: pause, resume, status, focus, back, home, text_input, quality_limit_1080p, mpris. Неизвестные помечаются неподдерживаемыми."
+    },
+    "input_profile": {
+      "enum": [
+        "remote",
+        "remote+gamepad",
+        "gamepad-passthrough",
+        "android"
+      ]
+    },
+    "icon": {
+      "type": "string",
+      "description": "Относительный путь внутри каталога модуля"
+    },
+    "colors": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "string",
+        "pattern": "^#[0-9a-fA-F]{6}$"
+      }
+    },
+    "tagline": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "window": {
+      "type": "object",
+      "properties": {
+        "wm_class": {
+          "type": "string",
+          "description": "Регулярное выражение по WM_CLASS"
+        },
+        "title": {
+          "type": "string"
+        },
+        "fullscreen": {
+          "type": "boolean"
+        },
+        "timeout_s": {
+          "type": "number"
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "healthcheck": {
+      "type": "object",
+      "properties": {
+        "binary": {
+          "type": "string"
+        }
+      }
+    },
+    "settings_schema": {
+      "type": "object"
+    },
+    "install": {
+      "type": "object",
+      "properties": {
+        "hint": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      }
+    },
+    "media": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "match": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Regex: MPRIS Identity/DesktopEntry/имя шины и PipeWire app_id/application.name (для Flatpak/snap)"
+        },
+        "pause_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_]+(\\+[A-Za-z0-9_]+){0,3}$",
+          "description": "Клавиша явной паузы (не toggle) для приложений без MPRIS, синтаксис xdotool"
+        }
+      }
+    }
   }
 }

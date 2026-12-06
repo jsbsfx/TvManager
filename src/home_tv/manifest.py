@@ -46,6 +46,7 @@ class Manifest:
     install: dict[str, Any]
     directory: Path
     media_match: str = ""  # regex: MPRIS Identity/DesktopEntry/имя шины и PipeWire app_id/application.name
+    pause_key: str = ""  # клавиша явной паузы (не toggle) в синтаксисе xdotool, напр. "ctrl+p"
     unknown_capabilities: list[str] = field(default_factory=list)
 
     def public(self) -> dict[str, Any]:
@@ -83,6 +84,7 @@ def _safe_child(base: Path, rel: str) -> Path:
     return resolved
 
 
+PAUSE_KEY_RE = re.compile(r"^[A-Za-z0-9_]+(\+[A-Za-z0-9_]+){0,3}$")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -156,6 +158,9 @@ def parse_manifest(data: Any, directory: Path) -> Manifest:
             re.compile(media_match)
         except re.error:
             raise ManifestError("media.match: некорректное регулярное выражение") from None
+    pause_key = media.get("pause_key", "")
+    if not isinstance(pause_key, str) or (pause_key and not PAUSE_KEY_RE.match(pause_key)):
+        raise ManifestError("media.pause_key: клавиша вида ctrl+p")
     version = str(data.get("version", "0"))
     tagline = str(data.get("tagline", ""))[:120]
     return Manifest(
@@ -163,6 +168,7 @@ def parse_manifest(data: Any, directory: Path) -> Manifest:
         adapter=adapter, capabilities=known, input_profile=input_profile, icon=icon, colors=colors,
         tagline=tagline, window=window, healthcheck=healthcheck, settings_schema=settings_schema,
         install=install, directory=directory, unknown_capabilities=unknown, media_match=media_match,
+        pause_key=pause_key,
     )
 
 

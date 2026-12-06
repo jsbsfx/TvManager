@@ -253,3 +253,11 @@ def test_stream_nodes_match_by_app_id(monkeypatch):
     assert asyncio.run(audio.stream_nodes_for_pids(set(), r"rocks\.shy\.VacuumTube")) == [41]
     assert asyncio.run(audio.stream_nodes_for_pids({777})) == [42]
     assert asyncio.run(audio.stream_nodes_for_pids(set())) == []
+
+
+def test_pause_key_validation(tmp_path):
+    m = parse_manifest(good(media={"pause_key": "ctrl+p"}), tmp_path / "demo")
+    assert m.pause_key == "ctrl+p"
+    for bad in ("ctrl+p; rm -rf /", "--window 1", "a b"):
+        with pytest.raises(ManifestError, match="pause_key"):
+            parse_manifest(good(media={"pause_key": bad}), tmp_path / "demo")

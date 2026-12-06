@@ -42,6 +42,7 @@
     "source": "flatpak tv.plex.PlexHTPC 1.70.1; snap plex-htpc давал чёрный экран (Mesa 21.2.6 внутри snap)"
   },
   "media": {
-    "match": "Plex HTPC|plex-htpc|tv\\.plex|plex-bin"
+    "match": "Plex HTPC|plex-htpc|tv\\.plex|plex-bin",
+    "pause_key": "ctrl+p"
   }
 }

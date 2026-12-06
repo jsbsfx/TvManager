@@ -64,6 +64,13 @@ async def activate(wid: str) -> bool:
     return code == 0
 
 
+async def send_key(wid: str, key: str) -> bool:
+    """Активирует окно и нажимает клавишу (XTEST — Qt игнорирует синтетический XSendEvent)."""
+    code, _ = await run(["xdotool", "windowactivate", "--sync", str(int(wid, 16)),
+                         "key", "--clearmodifiers", key], timeout=5)
+    return code == 0
+
+
 async def fullscreen(wid: str) -> bool:
     code, _ = await run(["wmctrl", "-i", "-r", wid, "-b", "add,fullscreen"])
     return code == 0

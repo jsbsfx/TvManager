@@ -221,6 +221,13 @@ class Lifecycle:
                 paused = await adapter.pause(rt)
             except Exception:  # адаптер не должен ронять менеджер
                 log.exception("адаптер %s: ошибка pause", rt.manifest.adapter)
+        if not paused and rt.manifest.pause_key and "pause" in rt.manifest.capabilities:
+            # приложение без MPRIS (Plex HTPC): клавиша явной паузы — повтор не запустит видео
+            if not rt.window_id:
+                win = await self._find_window(rt)
+                rt.window_id = win.wid if win else None
+            if rt.window_id:
+                paused = await windows.send_key(rt.window_id, rt.manifest.pause_key)
         if not paused:
             n = await audio.mute_streams(rt.all_pids(), True, rt.manifest.media_match)
             rt.muted_by_manager = n > 0
