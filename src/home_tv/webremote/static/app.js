@@ -148,14 +148,17 @@
   });
 
   // ---------- кнопки с повтором при удержании ----------
-  // onHold — действие при удержании дольше секунды (вместо повтора)
+  // onHold — удержание: через 1 с подсказка, через 3 с действие (вместо повтора)
   function bindPress(el, action, repeat, onHold) {
-    let t1 = 0, t2 = 0;
-    const stop = () => { clearTimeout(t1); clearInterval(t2); el.classList.remove("pressed"); };
+    let t1 = 0, t2 = 0, t3 = 0;
+    const stop = () => { clearTimeout(t1); clearInterval(t2); clearTimeout(t3); el.classList.remove("pressed"); };
     // Safari даёт тактильный щелчок только из события отпускания (активация пользователем)
     el.addEventListener("pointerdown", (ev) => {
       ev.preventDefault(); el.classList.add("pressed"); haptic(); action();
-      if (onHold) t1 = setTimeout(() => { haptic(); onHold(); }, 1000);
+      if (onHold) {
+        t1 = setTimeout(() => { haptic(); toast("Удерживайте, чтобы закрыть приложение", 2000); }, 1000);
+        t3 = setTimeout(() => { haptic(); onHold(); }, 3000);
+      }
       else if (repeat) t1 = setTimeout(() => (t2 = setInterval(action, 110)), 420);
     });
     ["pointerup", "pointercancel", "pointerleave"].forEach((e) => el.addEventListener(e, stop));

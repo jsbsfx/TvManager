@@ -72,6 +72,7 @@ Window {
         }
         function onShowLauncher() { win.raise(); win.requestActivate(); if (zone === "grid") grid.forceActiveFocus() }
         function onToast(msg) { toast.show(msg) }
+        function onToastHide() { if (osd.mode === "toast") osd.visible = false }
     }
 
     // ---------- фон: мягкие статические градиенты в цветах выбранного приложения ----------

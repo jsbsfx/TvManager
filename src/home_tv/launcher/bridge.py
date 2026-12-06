@@ -17,6 +17,7 @@ class Bridge(QObject):
     statusChanged = Signal()
     connectedChanged = Signal()
     toast = Signal(str)
+    toastHide = Signal()
     showLauncher = Signal()
     audioEvent = Signal()
     weatherChanged = Signal()
@@ -167,6 +168,8 @@ class Bridge(QObject):
             self.weatherChanged.emit()
         elif name == "toast":
             self.toast.emit(str(data.get("message", ""))[:200])
+        elif name == "toast.hide":
+            self.toastHide.emit()
         elif name == "pairing":
             self.pairingShow.emit(data)
         elif name == "pairing.hide":

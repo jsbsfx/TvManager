@@ -689,14 +689,16 @@ def test_audio_stream_matching():
 
 def test_back_hold_detector():
     from home_tv.manager.keyhold import HoldDetector
-    d = HoldDetector(1.0)
+    d = HoldDetector((1.0, 3.0))
     d.press(0.0)
-    d.press(0.5)            # автоповтор не сбрасывает начало удержания
-    assert not d.due(0.9)
-    assert d.due(1.0)
-    assert not d.due(1.5)   # срабатывает один раз за удержание
+    d.press(0.5)                    # автоповтор не сбрасывает начало удержания
+    assert d.due(0.9) is None and d.next_in(0.9) == 0.1 or abs(d.next_in(0.9) - 0.1) < 1e-9
+    assert d.due(1.0) == 0          # подсказка
+    assert d.due(2.0) is None
+    assert d.due(3.0) == 1          # закрытие
+    assert d.due(5.0) is None and d.next_in(5.0) is None
     d.release()
-    d.press(2.0)
-    assert not d.due(2.5)   # короткое нажатие — обычный «Назад»
+    d.press(10.0)
+    assert d.due(10.5) is None      # короткое нажатие — обычный «Назад»
     d.release()
-    assert not d.due(4.0)
+    assert d.due(20.0) is None

@@ -1,8 +1,10 @@
 """Долгое нажатие «Назад» на пульте — закрыть текущее приложение.
 
+Через HINT_S удержания — подсказка «Удерживайте, чтобы закрыть», через HOLD_S — закрытие.
+
 Слушает «сырые» события клавиатуры XInput2 (XI_RawKeyPress/Release) на корневом окне:
 это пассивное наблюдение, клавиши не перехватываются — приложения получают «Назад»
-как обычно. Если клавишу держат дольше HOLD_S, вызывается колбэк (в цикле asyncio).
+как обычно. Колбэки вызываются в цикле asyncio.
 
 Только libX11/libXi через ctypes, без лишних процессов; отдельный поток блокируется
 в XNextEvent.
@@ -20,7 +22,8 @@ from typing import Awaitable, Callable
 
 log = logging.getLogger("home_tv.manager.keyhold")
 
-HOLD_S = 1.0
+HINT_S = 1.0
+HOLD_S = 3.0
 KEYSYMS = ("Escape", "XF86Back")  # «Назад» пульта приходит одной из них
 
 _GenericEvent = 35
@@ -51,32 +54,42 @@ class _EventMask(ctypes.Structure):
 
 
 class HoldDetector:
-    """Счётчик удержания без X — проверяется тестами."""
+    """Счётчик удержания с порогами (секунды по возрастанию) без X — проверяется тестами."""
 
-    def __init__(self, hold_s: float = HOLD_S):
-        self.hold_s = hold_s
+    def __init__(self, stages: tuple[float, ...] = (HINT_S, HOLD_S)):
+        self.stages = stages
         self.down_at: float | None = None
-        self.fired = False
+        self.reached = 0               # сколько порогов уже сработало за это удержание
 
     def press(self, now: float) -> None:
         if self.down_at is None:       # автоповтор при удержании — не новое нажатие
-            self.down_at, self.fired = now, False
+            self.down_at, self.reached = now, 0
 
     def release(self) -> None:
-        self.down_at, self.fired = None, False
+        self.down_at, self.reached = None, 0
 
-    def due(self, now: float) -> bool:
-        """True один раз за удержание, когда прошло hold_s."""
-        if self.down_at is not None and not self.fired and now - self.down_at >= self.hold_s:
-            self.fired = True
-            return True
-        return False
+    def due(self, now: float) -> int | None:
+        """Номер порога, достигнутого впервые за это удержание, иначе None."""
+        if self.down_at is None or self.reached >= len(self.stages):
+            return None
+        if now - self.down_at >= self.stages[self.reached]:
+            self.reached += 1
+            return self.reached - 1
+        return None
+
+    def next_in(self, now: float) -> float | None:
+        if self.down_at is None or self.reached >= len(self.stages):
+            return None
+        return max(0.0, self.down_at + self.stages[self.reached] - now)
 
 
 class BackHold:
-    def __init__(self, on_hold: Callable[[], Awaitable[object]], hold_s: float = HOLD_S):
-        self.on_hold = on_hold
-        self.det = HoldDetector(hold_s)
+    def __init__(self, on_hint: Callable[[], Awaitable[object]], on_hold: Callable[[], Awaitable[object]],
+                 hint_s: float = HINT_S, hold_s: float = HOLD_S,
+                 on_cancel: Callable[[], Awaitable[object]] | None = None):
+        self.actions = (on_hint, on_hold)
+        self.on_cancel = on_cancel   # отпустили после подсказки, но до закрытия
+        self.det = HoldDetector((hint_s, hold_s))
         self._loop: asyncio.AbstractEventLoop | None = None
         self._timer: asyncio.TimerHandle | None = None
 
@@ -124,7 +137,7 @@ class BackHold:
             mask = _EventMask(_XIAllMasterDevices, len(bits), bits)
             xi.XISelectEvents(dpy, x11.XDefaultRootWindow(dpy), ctypes.byref(mask), 1)
             x11.XFlush(dpy)
-            log.info("долгое «Назад» (%.1f с) закрывает приложение; keycodes %s", self.det.hold_s, sorted(codes))
+            log.info("долгое «Назад» (%.0f с) закрывает приложение; keycodes %s", self.det.stages[-1], sorted(codes))
         except Exception as exc:
             log.warning("долгое «Назад» недоступно: %s", exc)
             return
@@ -151,22 +164,32 @@ class BackHold:
             was_down = self.det.down_at is not None
             self.det.press(time.monotonic())
             if not was_down:
-                if self._timer:
-                    self._timer.cancel()
-                self._timer = self._loop.call_later(self.det.hold_s, self._check)
+                self._schedule()
         else:
+            if self.on_cancel and 0 < self.det.reached < len(self.det.stages):
+                asyncio.ensure_future(self._fire(self.on_cancel))
             self.det.release()
             if self._timer:
                 self._timer.cancel()
                 self._timer = None
 
+    def _schedule(self) -> None:
+        if self._timer:
+            self._timer.cancel()
+            self._timer = None
+        wait = self.det.next_in(time.monotonic())
+        if wait is not None:
+            self._timer = self._loop.call_later(wait, self._check)
+
     def _check(self) -> None:
         self._timer = None
-        if self.det.due(time.monotonic()):
-            asyncio.ensure_future(self._fire())
+        stage = self.det.due(time.monotonic())
+        if stage is not None:
+            asyncio.ensure_future(self._fire(self.actions[stage]))
+        self._schedule()
 
-    async def _fire(self) -> None:
+    async def _fire(self, action) -> None:
         try:
-            await self.on_hold()
+            await action()
         except Exception:
             log.exception("долгое «Назад»: ошибка")

@@ -50,7 +50,8 @@ class Manager:
                                      and self.config.get("ui.animations", "full") != "off")
         self.weather = Weather(config, self.broadcast)
         self.pointer = Pointer()
-        self.back_hold = BackHold(self.close_foreground)
+        self.back_hold = BackHold(self._close_hint, self.close_foreground,
+                                  on_cancel=lambda: self.broadcast("toast.hide", {}))
         self._display_pending: dict | None = None
         self._display_available: list[str] | None = None
         self._power_key_at = 0.0
@@ -157,6 +158,11 @@ class Manager:
                 return {"action": "none"}
             log.info("Меню: %s → %s", cur, target)
             return await self.lifecycle.launch(self.registry.apps[target])
+
+    async def _close_hint(self) -> None:
+        """Удержание «Назад» 1 с: подсказка (только когда на экране приложение)."""
+        if self.lifecycle.foreground in self.registry.apps:
+            await self.broadcast("toast", {"message": "Удерживайте, чтобы закрыть приложение"})
 
     async def close_foreground(self) -> dict:
         """Долгое «Назад»: закрыть приложение на экране и вернуться в лаунчер."""
