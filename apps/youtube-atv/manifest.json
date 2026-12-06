@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "youtube-atv",
+  "name": "YouTube ATV",
+  "version": "0.1.0",
+  "category": "android",
+  "kind": "app",
+  "launch": {
+    "argv": [
+      "home-tv-waydroid-launch",
+      "youtube-atv"
+    ]
+  },
+  "adapter": "waydroid",
+  "capabilities": [
+    "focus",
+    "back"
+  ],
+  "input_profile": "android",
+  "icon": "icon.svg",
+  "colors": [
+    "#d81b60",
+    "#2a0414"
+  ],
+  "tagline": "SmartTube в Android TV (Waydroid)",
+  "window": {
+    "wm_class": "[Ww]aydroid",
+    "fullscreen": true
+  },
+  "healthcheck": {
+    "binary": "~/.local/share/home-tv/android/youtube-atv.ready"
+  },
+  "settings_schema": {},
+  "install": {
+    "hint": "модуль Waydroid-ATV",
+    "status": "not_installed"
+  }
+}

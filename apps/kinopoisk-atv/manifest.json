@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "kinopoisk-atv",
+  "name": "Кинопоиск",
+  "version": "0.1.0",
+  "category": "android",
+  "kind": "app",
+  "launch": {
+    "argv": [
+      "home-tv-waydroid-launch",
+      "kinopoisk-atv"
+    ]
+  },
+  "adapter": "waydroid",
+  "capabilities": [
+    "focus",
+    "back"
+  ],
+  "input_profile": "android",
+  "icon": "icon.svg",
+  "colors": [
+    "#ff5500",
+    "#2a0e00"
+  ],
+  "tagline": "Кинопоиск для Android TV (Waydroid)",
+  "window": {
+    "wm_class": "[Ww]aydroid",
+    "fullscreen": true
+  },
+  "healthcheck": {
+    "binary": "~/.local/share/home-tv/android/kinopoisk-atv.ready"
+  },
+  "settings_schema": {},
+  "install": {
+    "hint": "модуль Waydroid-ATV",
+    "status": "not_installed"
+  }
+}

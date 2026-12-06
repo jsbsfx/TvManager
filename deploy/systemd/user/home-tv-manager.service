@@ -1,0 +1,15 @@
+[Unit]
+Description=Home TV — TV Manager
+PartOf=home-tv-session.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/opt/home-tv/bin/home-tv-manager
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=home-tv-session.target

@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "hdrezka-atv",
+  "name": "HDRezka ATV",
+  "version": "0.1.0",
+  "category": "android",
+  "kind": "app",
+  "launch": {
+    "argv": [
+      "home-tv-waydroid-launch",
+      "hdrezka-atv"
+    ]
+  },
+  "adapter": "waydroid",
+  "capabilities": [
+    "focus",
+    "back"
+  ],
+  "input_profile": "android",
+  "icon": "icon.svg",
+  "colors": [
+    "#115e59",
+    "#021a18"
+  ],
+  "tagline": "HDRezka для Android TV (Waydroid)",
+  "window": {
+    "wm_class": "[Ww]aydroid",
+    "fullscreen": true
+  },
+  "healthcheck": {
+    "binary": "~/.local/share/home-tv/android/hdrezka-atv.ready"
+  },
+  "settings_schema": {},
+  "install": {
+    "hint": "нужен APK от владельца",
+    "status": "not_installed"
+  }
+}

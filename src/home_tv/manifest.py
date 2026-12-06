@@ -1,0 +1,164 @@
+"""Декларативные манифесты приложений (apps/<id>/manifest.json).
+
+Валидатор написан без внешних зависимостей; формальная схема для документации —
+schema/manifest.schema.json. Проверяются типы, допустимые значения, уникальность id
+и безопасность путей (иконка и адаптер — только внутри каталога модуля).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+SCHEMA_VERSION = 1
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
+CATEGORIES = {"video", "music", "games", "streaming", "system", "android"}
+CAPABILITIES = {"pause", "resume", "status", "focus", "back", "home", "text_input", "quality_limit_1080p", "mpris"}
+ADAPTERS = {"generic", "mpris", "mpv", "kodi", "chromium", "waydroid", "steamlink", "retroarch", "airplay"}
+INPUT_PROFILES = {"remote", "remote+gamepad", "gamepad-passthrough", "android"}
+KINDS = {"app", "service"}
+
+
+class ManifestError(ValueError):
+    pass
+
+
+@dataclass
+class Manifest:
+    id: str
+    name: str
+    version: str
+    category: str
+    kind: str
+    launch: list[str]
+    adapter: str
+    capabilities: list[str]
+    input_profile: str
+    icon: Path | None
+    colors: list[str]
+    tagline: str
+    window: dict[str, Any]
+    healthcheck: dict[str, Any]
+    settings_schema: dict[str, Any]
+    install: dict[str, Any]
+    directory: Path
+    unknown_capabilities: list[str] = field(default_factory=list)
+
+    def public(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "version": self.version,
+            "category": self.category,
+            "kind": self.kind,
+            "adapter": self.adapter,
+            "capabilities": self.capabilities,
+            "input_profile": self.input_profile,
+            "icon": str(self.icon) if self.icon else "",
+            "colors": self.colors,
+            "tagline": self.tagline,
+            "install_hint": self.install.get("hint", ""),
+        }
+
+
+def _req(data: dict[str, Any], key: str, typ: type | tuple[type, ...]) -> Any:
+    if key not in data:
+        raise ManifestError(f"нет обязательного поля '{key}'")
+    value = data[key]
+    if not isinstance(value, typ):
+        raise ManifestError(f"поле '{key}' имеет неверный тип")
+    return value
+
+
+def _safe_child(base: Path, rel: str) -> Path:
+    if not rel or rel.startswith("/") or "\\" in rel:
+        raise ManifestError(f"небезопасный путь '{rel}'")
+    resolved = (base / rel).resolve()
+    if base.resolve() not in resolved.parents and resolved != base.resolve():
+        raise ManifestError(f"путь '{rel}' выходит за пределы модуля")
+    return resolved
+
+
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def parse_manifest(data: Any, directory: Path) -> Manifest:
+    if not isinstance(data, dict):
+        raise ManifestError("манифест должен быть объектом")
+    if _req(data, "schema_version", int) != SCHEMA_VERSION:
+        raise ManifestError(f"поддерживается только schema_version={SCHEMA_VERSION}")
+    app_id = _req(data, "id", str)
+    if not ID_RE.match(app_id):
+        raise ManifestError("id: только a-z, 0-9 и '-', до 48 символов")
+    if directory.name != app_id:
+        raise ManifestError(f"каталог модуля должен называться '{app_id}'")
+    name = _req(data, "name", str).strip()
+    if not 0 < len(name) <= 40:
+        raise ManifestError("name: от 1 до 40 символов")
+    category = _req(data, "category", str)
+    if category not in CATEGORIES:
+        raise ManifestError(f"category: допустимо {sorted(CATEGORIES)}")
+    kind = data.get("kind", "app")
+    if kind not in KINDS:
+        raise ManifestError("kind: app или service")
+    launch = _req(data, "launch", dict)
+    argv = launch.get("argv")
+    if not isinstance(argv, list) or not argv or not all(isinstance(a, str) and a and "\0" not in a for a in argv):
+        raise ManifestError("launch.argv: непустой список строк")
+    if launch.get("shell", False):
+        raise ManifestError("launch.shell запрещён")
+    adapter = data.get("adapter", "generic")
+    if adapter not in ADAPTERS:
+        raise ManifestError(f"adapter: допустимо {sorted(ADAPTERS)}")
+    caps = data.get("capabilities", [])
+    if not isinstance(caps, list) or not all(isinstance(c, str) for c in caps):
+        raise ManifestError("capabilities: список строк")
+    known = [c for c in caps if c in CAPABILITIES]
+    unknown = [c for c in caps if c not in CAPABILITIES]
+    input_profile = data.get("input_profile", "remote")
+    if input_profile not in INPUT_PROFILES:
+        raise ManifestError(f"input_profile: допустимо {sorted(INPUT_PROFILES)}")
+    icon_rel = data.get("icon")
+    icon = None
+    if icon_rel is not None:
+        if not isinstance(icon_rel, str):
+            raise ManifestError("icon: строка")
+        icon = _safe_child(directory, icon_rel)
+    colors = data.get("colors", ["#2b2d42", "#14151f"])
+    if not (isinstance(colors, list) and len(colors) == 2 and all(isinstance(c, str) and COLOR_RE.match(c) for c in colors)):
+        raise ManifestError("colors: два цвета вида #rrggbb")
+    window = data.get("window", {})
+    if not isinstance(window, dict):
+        raise ManifestError("window: объект")
+    if "wm_class" in window:
+        try:
+            re.compile(window["wm_class"])
+        except (re.error, TypeError):
+            raise ManifestError("window.wm_class: некорректное регулярное выражение") from None
+    healthcheck = data.get("healthcheck", {})
+    settings_schema = data.get("settings_schema", {})
+    install = data.get("install", {})
+    for key, value in (("healthcheck", healthcheck), ("settings_schema", settings_schema), ("install", install)):
+        if not isinstance(value, dict):
+            raise ManifestError(f"{key}: объект")
+    version = str(data.get("version", "0"))
+    tagline = str(data.get("tagline", ""))[:120]
+    return Manifest(
+        id=app_id, name=name, version=version, category=category, kind=kind, launch=list(argv),
+        adapter=adapter, capabilities=known, input_profile=input_profile, icon=icon, colors=colors,
+        tagline=tagline, window=window, healthcheck=healthcheck, settings_schema=settings_schema,
+        install=install, directory=directory, unknown_capabilities=unknown,
+    )
+
+
+def load_manifest(path: Path) -> Manifest:
+    if path.stat().st_size > 64 * 1024:
+        raise ManifestError("манифест больше 64 КБ")
+    try:
+        data = json.loads(path.read_text("utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ManifestError(f"некорректный JSON: {exc}") from None
+    return parse_manifest(data, path.parent)

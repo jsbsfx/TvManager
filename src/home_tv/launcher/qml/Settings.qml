@@ -1,0 +1,98 @@
+import QtQuick
+
+// Панель настроек, полностью управляемая стрелками/OK/Back.
+FocusScope {
+    id: root
+    property var theme
+    signal closed()
+    signal reorderRequested()
+    visible: opacity > 0
+    opacity: 0
+    Behavior on opacity { NumberAnimation { duration: theme ? theme.dur : 0 } }
+
+    function open() { opacity = 1; list.currentIndex = 0; list.forceActiveFocus() }
+    function close() { opacity = 0; closed() }
+
+    readonly property var ui: tv.ui
+    readonly property var net: tv.status.network || {}
+    readonly property var aud: tv.status.audio || {}
+
+    function cycle(key, values, dir) {
+        var i = values.indexOf(ui[key]); if (i < 0) i = 0
+        tv.setUi(key, values[(i + dir + values.length) % values.length])
+    }
+    function label(map, v) { return map[v] !== undefined ? map[v] : v }
+
+    readonly property var rows: [
+        { key: "theme", title: "Тема", value: label({ dark: "Тёмная", light: "Светлая" }, ui.theme || "dark") },
+        { key: "animations", title: "Анимации", value: label({ full: "Полные", reduced: "Сниженные", off: "Выключены" }, ui.animations || "full") },
+        { key: "parallax", title: "Параллакс плиток", value: ui.parallax === false ? "Выкл" : "Вкл" },
+        { key: "show_clock", title: "Часы", value: ui.show_clock === false ? "Скрыты" : "Показаны" },
+        { key: "background", title: "Фон", value: label({ aurora: "Цветное сияние", plain: "Однотонный" }, ui.background || "aurora") },
+        { key: "volume", title: "Громкость", value: aud.available ? (aud.muted ? "Без звука" : aud.volume + "%") : "нет выхода" },
+        { key: "reorder", title: "Порядок плиток", value: "OK — переместить выбранную" },
+        { key: "network", title: "Сеть", value: (net.addresses || []).map(function (a) { return a.iface + " " + a.ip }).join(", ") || "нет подключения" },
+        { key: "hostname", title: "Имя устройства", value: net.hostname || "" }
+    ]
+
+    function change(dir) {
+        var k = rows[list.currentIndex].key
+        if (k === "theme") cycle("theme", ["dark", "light"], dir)
+        else if (k === "animations") cycle("animations", ["full", "reduced", "off"], dir)
+        else if (k === "parallax") tv.setUi("parallax", ui.parallax === false)
+        else if (k === "show_clock") tv.setUi("show_clock", ui.show_clock === false)
+        else if (k === "background") cycle("background", ["aurora", "plain"], dir)
+        else if (k === "volume") tv.volumeChange(dir * 5)
+    }
+
+    Rectangle { anchors.fill: parent; color: Qt.rgba(0, 0, 0, 0.55) }
+
+    Rectangle {
+        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+        width: 860
+        color: theme.panel
+        Text {
+            id: header
+            x: 64; y: 72
+            text: "Настройки"; color: theme.text
+            font.pixelSize: 56; font.weight: Font.Bold
+        }
+        ListView {
+            id: list
+            anchors { top: header.bottom; topMargin: 40; left: parent.left; right: parent.right; bottom: parent.bottom
+                      leftMargin: 48; rightMargin: 48; bottomMargin: 48 }
+            model: root.rows
+            spacing: 10
+            clip: true
+            keyNavigationWraps: false
+            highlightMoveDuration: theme.dur
+            delegate: Rectangle {
+                readonly property bool hl: ListView.isCurrentItem
+                width: list.width; height: 84; radius: 18
+                color: hl ? (theme.dark ? "#f5f5f7" : "#1d1d1f") : "transparent"
+                scale: hl ? 1.02 : 1.0
+                Behavior on scale { NumberAnimation { duration: theme.dur } }
+                Text { anchors { left: parent.left; leftMargin: 28; verticalCenter: parent.verticalCenter }
+                       text: modelData.title; font.pixelSize: 30
+                       color: parent.hl ? (theme.dark ? "#111" : "#fff") : theme.text }
+                Text { anchors { right: parent.right; rightMargin: 28; verticalCenter: parent.verticalCenter }
+                       text: modelData.value; font.pixelSize: 26; elide: Text.ElideLeft; width: 420
+                       horizontalAlignment: Text.AlignRight
+                       color: parent.hl ? (theme.dark ? "#333" : "#ddd") : theme.sub }
+            }
+            Keys.onLeftPressed: root.change(-1)
+            Keys.onRightPressed: root.change(1)
+            Keys.onReturnPressed: activate()
+            Keys.onEnterPressed: activate()
+            Keys.onEscapePressed: root.close()
+            Keys.onBackPressed: root.close()
+            Keys.onMenuPressed: root.close()
+            function activate() {
+                var k = root.rows[currentIndex].key
+                if (k === "reorder") { root.opacity = 0; root.reorderRequested() }
+                else if (k === "volume") tv.volumeMute()
+                else root.change(1)
+            }
+        }
+    }
+}

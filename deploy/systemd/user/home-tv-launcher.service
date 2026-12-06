@@ -1,0 +1,18 @@
+[Unit]
+Description=Home TV — лаунчер
+PartOf=home-tv-session.target
+After=home-tv-manager.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+Environment=QT_QPA_PLATFORM=xcb
+Environment=QSG_RENDER_LOOP=basic
+ExecStart=/opt/home-tv/bin/home-tv-launcher
+Restart=always
+RestartSec=1
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=home-tv-session.target

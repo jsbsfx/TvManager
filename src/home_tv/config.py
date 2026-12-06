@@ -1,0 +1,107 @@
+"""Конфигурация: системный TOML + пользовательские переопределения.
+
+Порядок слияния (поздний перекрывает ранний):
+  1. config/default.toml из пакета/репозитория
+  2. /etc/home-tv/config.toml           (системный, правит администратор)
+  3. ~/.config/home-tv/config.toml       (пользовательский)
+  4. ~/.local/state/home-tv/ui.json      (настройки, изменённые с пульта)
+
+Секреты хранятся отдельно в ~/.config/home-tv/secrets.toml (0600) и сюда не попадают.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import tomllib
+from pathlib import Path
+from typing import Any
+
+REPO_DEFAULT = Path(__file__).resolve().parents[2] / "config" / "default.toml"
+INSTALLED_DEFAULT = Path("/opt/home-tv/config/default.toml")
+SYSTEM_CONFIG = Path("/etc/home-tv/config.toml")
+
+
+def user_config_dir() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "home-tv"
+
+
+def user_state_dir() -> Path:
+    return Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "home-tv"
+
+
+def deep_merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
+    out = copy.deepcopy(base)
+    for key, value in over.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = deep_merge(out[key], value)
+        else:
+            out[key] = copy.deepcopy(value)
+    return out
+
+
+def _load_toml(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    with path.open("rb") as fh:
+        return tomllib.load(fh)
+
+
+def default_path() -> Path:
+    env = os.environ.get("HOME_TV_DEFAULT_CONFIG")
+    if env:
+        return Path(env)
+    return REPO_DEFAULT if REPO_DEFAULT.is_file() else INSTALLED_DEFAULT
+
+
+class Config:
+    """Слитая конфигурация с сохранением UI-настроек отдельно."""
+
+    UI_KEYS = {"ui"}  # разделы, которые можно менять с пульта
+
+    def __init__(self, data: dict[str, Any], ui_state_path: Path):
+        self.data = data
+        self.ui_state_path = ui_state_path
+
+    @classmethod
+    def load(cls, extra: list[Path] | None = None) -> "Config":
+        data = _load_toml(default_path())
+        for path in [SYSTEM_CONFIG, user_config_dir() / "config.toml", *(extra or [])]:
+            data = deep_merge(data, _load_toml(path))
+        ui_path = user_state_dir() / "ui.json"
+        if ui_path.is_file():
+            try:
+                ui = json.loads(ui_path.read_text("utf-8"))
+                if isinstance(ui, dict):
+                    data = deep_merge(data, {"ui": ui})
+            except (OSError, json.JSONDecodeError):
+                pass
+        return cls(data, ui_path)
+
+    def get(self, dotted: str, default: Any = None) -> Any:
+        node: Any = self.data
+        for part in dotted.split("."):
+            if not isinstance(node, dict) or part not in node:
+                return default
+            node = node[part]
+        return node
+
+    def set_ui(self, key: str, value: Any) -> None:
+        allowed = {
+            "theme": lambda v: v in ("dark", "light"),
+            "animations": lambda v: v in ("full", "reduced", "off"),
+            "show_clock": lambda v: isinstance(v, bool),
+            "parallax": lambda v: isinstance(v, bool),
+            "background": lambda v: isinstance(v, str) and len(v) < 32,
+            "order": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,
+            "hidden": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,
+        }
+        check = allowed.get(key)
+        if check is None or not check(value):
+            raise ValueError(f"недопустимая настройка {key}")
+        self.data.setdefault("ui", {})[key] = value
+        self.ui_state_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.ui_state_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.data["ui"], ensure_ascii=False, indent=1), "utf-8")
+        os.replace(tmp, self.ui_state_path)

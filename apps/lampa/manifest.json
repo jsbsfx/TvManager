@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "lampa",
+  "name": "Lampa",
+  "version": "0.1.0",
+  "category": "streaming",
+  "kind": "app",
+  "launch": {
+    "argv": [
+      "home-tv-chromium-app",
+      "lampa"
+    ]
+  },
+  "adapter": "chromium",
+  "capabilities": [
+    "pause",
+    "status",
+    "focus",
+    "back"
+  ],
+  "input_profile": "remote",
+  "icon": "icon.svg",
+  "colors": [
+    "#7c3aed",
+    "#1e0b3d"
+  ],
+  "tagline": "Каталог Lampa с вашим TorrServer",
+  "window": {
+    "wm_class": "home-tv-lampa",
+    "fullscreen": true
+  },
+  "healthcheck": {
+    "binary": "/opt/home-tv/bin/home-tv-chromium-app"
+  },
+  "settings_schema": {},
+  "install": {
+    "hint": "нужен Chromium",
+    "status": "not_installed"
+  }
+}

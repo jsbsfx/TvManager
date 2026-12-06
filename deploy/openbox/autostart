@@ -1,0 +1,6 @@
+# Home TV — автозапуск Openbox (пользователь tv)
+xrandr --output DP-1 --mode 1920x1080 --rate 60 || xrandr --output DP-1 --mode 1920x1080 --rate 50
+xset s off -dpms s noblank
+xsetroot -solid "#0b0b10"
+unclutter --timeout 1 --jitter 10 &
+systemctl --user start home-tv-session.target &

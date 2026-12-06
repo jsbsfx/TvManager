@@ -1,0 +1,71 @@
+# Home TV — конфигурация по умолчанию.
+# Не редактируйте этот файл: переопределяйте значения в /etc/home-tv/config.toml
+# или ~/.config/home-tv/config.toml. Секреты — только в ~/.config/home-tv/secrets.toml (0600).
+
+[network]
+nas_host = "192.168.1.100"
+
+[plex]
+server_url = "http://192.168.1.100:32400"
+max_quality = "1080p"
+# токен для ряда «Продолжить просмотр» хранится в secrets.toml: plex_token = "..."
+
+[lampa]
+url = "https://lampa.mx"
+torrserver_url = "http://192.168.1.100:8090"
+
+[kodi]
+# Соответствие серверных путей Plex и SMB для PlexKodiConnect (Native Direct Paths).
+# Пример, заполняется после согласования:
+# path_map = [ { server = "/volume1/video/Movies", smb = "smb://192.168.1.100/video/Movies" } ]
+path_map = []
+jsonrpc_port = 8081
+
+[display]
+output = "DP-1"
+mode = "1920x1080"
+rate = 60
+# Запасной стабильный режим, если 60 Гц нестабилен
+fallback_rates = [50, 30]
+
+[audio]
+# Подстрока имени PipeWire-синка HDMI
+sink_match = "HDMI"
+volume_step = 5
+
+[apps]
+# Где искать модули приложений (системные, затем пользовательские).
+dirs = ["/opt/home-tv/apps", "~/.local/share/home-tv/apps"]
+# keep — оставлять в фоне, unload_after — выгружать через N минут без использования
+background_policy = "keep"
+unload_after_min = 0
+window_timeout_s = 45
+stop_timeout_s = 8
+crash_retries = 2
+
+[ui]
+theme = "dark"
+animations = "full"     # full | reduced | off
+show_clock = true
+parallax = true
+background = "aurora"
+order = ["plex", "youtube", "youtube-atv", "lampa", "hdrezka", "hdrezka-atv",
+         "steamlink", "kodi", "retroarch", "airplay",
+         "kinopoisk-atv", "rutube-atv", "vkvideo-atv"]
+hidden = []
+
+[launcher]
+wm_class = "home-tv-launcher"
+
+[remote]
+# Клавиши X11, перехватываемые глобально Openbox (см. deploy/openbox/rc.xml)
+home_keys = ["XF86HomePage", "Super_L"]
+
+[airplay]
+enabled = true
+name = "Home TV"
+require_pin = true
+
+[webremote]
+enabled = true
+port = 8080

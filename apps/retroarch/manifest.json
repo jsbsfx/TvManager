@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "retroarch",
+  "name": "Ретроигры",
+  "version": "0.1.0",
+  "category": "games",
+  "kind": "app",
+  "launch": {
+    "argv": [
+      "retroarch",
+      "--fullscreen"
+    ]
+  },
+  "adapter": "retroarch",
+  "capabilities": [
+    "pause",
+    "focus"
+  ],
+  "input_profile": "remote+gamepad",
+  "icon": "icon.svg",
+  "colors": [
+    "#b91c1c",
+    "#1f1f2e"
+  ],
+  "tagline": "RetroArch: ваша библиотека классических игр",
+  "window": {
+    "wm_class": "[Rr]etro[Aa]rch",
+    "fullscreen": true
+  },
+  "healthcheck": {
+    "binary": "retroarch"
+  },
+  "settings_schema": {},
+  "install": {
+    "hint": "RetroArch",
+    "status": "not_installed"
+  }
+}

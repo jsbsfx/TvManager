@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "hdrezka",
+  "name": "HDRezka",
+  "version": "0.1.0",
+  "category": "streaming",
+  "kind": "app",
+  "launch": {
+    "argv": [
+      "~/.local/share/home-tv/bin/hdrezka"
+    ]
+  },
+  "adapter": "generic",
+  "capabilities": [
+    "focus"
+  ],
+  "input_profile": "remote",
+  "icon": "icon.svg",
+  "colors": [
+    "#0f766e",
+    "#032622"
+  ],
+  "tagline": "Фильмы и сериалы HDRezka",
+  "window": {
+    "wm_class": "[Hh][Dd][Rr]ezka|RDX",
+    "fullscreen": true
+  },
+  "healthcheck": {
+    "binary": "~/.local/share/home-tv/bin/hdrezka"
+  },
+  "settings_schema": {},
+  "install": {
+    "hint": "выбор клиента после сравнения",
+    "status": "not_installed"
+  }
+}

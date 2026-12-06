@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "home-tv"
+version = "0.1.0"
+description = "Home TV: ТВ-оболочка и менеджер приложений для Intel NUC"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+# PySide6 берётся из пакетов Ubuntu (python3-pyside6.*), venv создаётся с --system-site-packages.
+dependencies = []
+
+[project.scripts]
+home-tv-manager = "home_tv.manager.service:main"
+home-tv-launcher = "home_tv.launcher.main:main"
+home-tv-ctl = "home_tv.ctl:main"
+home-tv-doctor = "home_tv.diagnostics:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"home_tv.launcher" = ["qml/*.qml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "vkvideo-atv",
+  "name": "VK Видео",
+  "version": "0.1.0",
+  "category": "android",
+  "kind": "app",
+  "launch": {
+    "argv": [
+      "home-tv-waydroid-launch",
+      "vkvideo-atv"
+    ]
+  },
+  "adapter": "waydroid",
+  "capabilities": [
+    "focus",
+    "back"
+  ],
+  "input_profile": "android",
+  "icon": "icon.svg",
+  "colors": [
+    "#0077ff",
+    "#001b3d"
+  ],
+  "tagline": "VK Видео для Android TV (Waydroid)",
+  "window": {
+    "wm_class": "[Ww]aydroid",
+    "fullscreen": true
+  },
+  "healthcheck": {
+    "binary": "~/.local/share/home-tv/android/vkvideo-atv.ready"
+  },
+  "settings_schema": {},
+  "install": {
+    "hint": "модуль Waydroid-ATV",
+    "status": "not_installed"
+  }
+}

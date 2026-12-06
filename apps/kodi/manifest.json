@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "id": "kodi",
+  "name": "Kodi",
+  "version": "0.1.0",
+  "category": "video",
+  "kind": "app",
+  "launch": {
+    "argv": [
+      "kodi"
+    ]
+  },
+  "adapter": "kodi",
+  "capabilities": [
+    "pause",
+    "status",
+    "focus",
+    "back"
+  ],
+  "input_profile": "remote",
+  "icon": "icon.svg",
+  "colors": [
+    "#17b2e7",
+    "#05293a"
+  ],
+  "tagline": "Медиацентр: SMB-папки Synology и Plex через PKC",
+  "window": {
+    "wm_class": "[Kk]odi",
+    "fullscreen": true
+  },
+  "healthcheck": {
+    "binary": "kodi"
+  },
+  "settings_schema": {},
+  "install": {
+    "hint": "apt kodi",
+    "status": "not_installed"
+  }
+}

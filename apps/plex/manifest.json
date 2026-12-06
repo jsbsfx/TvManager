@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "plex",
+  "name": "Plex",
+  "version": "0.1.0",
+  "category": "video",
+  "kind": "app",
+  "launch": {
+    "argv": [
+      "flatpak",
+      "run",
+      "tv.plex.PlexHTPC"
+    ]
+  },
+  "adapter": "mpris",
+  "capabilities": [
+    "pause",
+    "status",
+    "focus",
+    "back",
+    "quality_limit_1080p"
+  ],
+  "input_profile": "remote",
+  "icon": "icon.svg",
+  "colors": [
+    "#e5a00d",
+    "#3a2a05"
+  ],
+  "tagline": "Фильмы и сериалы с вашего Plex-сервера",
+  "window": {
+    "wm_class": "[Pp]lex",
+    "fullscreen": true
+  },
+  "healthcheck": {
+    "binary": "/var/lib/flatpak/app/tv.plex.PlexHTPC"
+  },
+  "settings_schema": {},
+  "install": {
+    "hint": "flatpak tv.plex.PlexHTPC",
+    "status": "not_installed"
+  }
+}

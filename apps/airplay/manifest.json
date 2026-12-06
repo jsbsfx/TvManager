@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "airplay",
+  "name": "AirPlay",
+  "version": "0.1.0",
+  "category": "system",
+  "kind": "service",
+  "launch": {
+    "argv": [
+      "home-tv-airplay-status"
+    ]
+  },
+  "adapter": "airplay",
+  "capabilities": [
+    "status"
+  ],
+  "input_profile": "remote",
+  "icon": "icon.svg",
+  "colors": [
+    "#3b82f6",
+    "#0b1b3a"
+  ],
+  "tagline": "Повтор экрана iPhone, iPad и Mac",
+  "window": {
+    "wm_class": "home-tv-airplay",
+    "fullscreen": true
+  },
+  "healthcheck": {
+    "binary": "uxplay"
+  },
+  "settings_schema": {},
+  "install": {
+    "hint": "UxPlay",
+    "status": "not_installed"
+  }
+}

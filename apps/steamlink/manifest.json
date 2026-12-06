@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "steamlink",
+  "name": "Steam Link",
+  "version": "0.1.0",
+  "category": "games",
+  "kind": "app",
+  "launch": {
+    "argv": [
+      "flatpak",
+      "run",
+      "com.valvesoftware.SteamLink"
+    ]
+  },
+  "adapter": "steamlink",
+  "capabilities": [
+    "focus"
+  ],
+  "input_profile": "gamepad-passthrough",
+  "icon": "icon.svg",
+  "colors": [
+    "#1b2838",
+    "#0a1018"
+  ],
+  "tagline": "Игры с вашего ПК по сети, до 1080p60",
+  "window": {
+    "wm_class": "[Ss]team[Ll]ink|steamlink",
+    "fullscreen": true
+  },
+  "healthcheck": {
+    "binary": "/var/lib/flatpak/app/com.valvesoftware.SteamLink"
+  },
+  "settings_schema": {},
+  "install": {
+    "hint": "flatpak com.valvesoftware.SteamLink",
+    "status": "not_installed"
+  }
+}

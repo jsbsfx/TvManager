@@ -1,0 +1,278 @@
+"""Жизненный цикл приложений: запуск, фокус, фон, остановка, сбои.
+
+Состояния: stopped → starting → foreground ⇄ background → stopped | failed.
+(running — процесс жив, но окно ещё не определено/не на переднем плане.)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import signal
+import time
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Awaitable, Callable
+
+from ..manifest import Manifest
+from . import audio, windows
+from .adapters import get_adapter
+from .proc import descendants, pid_alive
+
+log = logging.getLogger(__name__)
+
+
+class State(str, Enum):
+    STOPPED = "stopped"
+    STARTING = "starting"
+    RUNNING = "running"
+    FOREGROUND = "foreground"
+    BACKGROUND = "background"
+    FAILED = "failed"
+
+
+@dataclass
+class AppRuntime:
+    manifest: Manifest
+    state: State = State.STOPPED
+    proc: asyncio.subprocess.Process | None = None
+    pid: int | None = None
+    window_id: str | None = None
+    user_stopped: bool = False
+    crashes: int = 0
+    last_error: str = ""
+    started_at: float = 0.0
+    muted_by_manager: bool = False
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    known_pids: set[int] = field(default_factory=set)
+
+    def all_pids(self) -> set[int]:
+        pids = set(self.known_pids)
+        if self.pid and pid_alive(self.pid):
+            pids |= descendants(self.pid)
+        self.known_pids = {p for p in pids if pid_alive(p)}
+        return self.known_pids
+
+    def public(self) -> dict:
+        return {"id": self.manifest.id, "state": self.state.value, "error": self.last_error}
+
+
+Emit = Callable[[str, dict], Awaitable[None]]
+
+
+class Lifecycle:
+    def __init__(self, emit: Emit, window_timeout: float = 45.0, stop_timeout: float = 8.0,
+                 crash_retries: int = 2, launcher_title: str = "^Home TV$"):
+        self.emit = emit
+        self.window_timeout = window_timeout
+        self.stop_timeout = stop_timeout
+        self.crash_retries = crash_retries
+        self.launcher_title = launcher_title
+        self.runtimes: dict[str, AppRuntime] = {}
+        self.foreground: str | None = None  # None = лаунчер
+
+    def runtime(self, manifest: Manifest) -> AppRuntime:
+        rt = self.runtimes.get(manifest.id)
+        if rt is None:
+            rt = self.runtimes[manifest.id] = AppRuntime(manifest)
+        else:
+            rt.manifest = manifest
+        return rt
+
+    async def _set(self, rt: AppRuntime, state: State, error: str = "") -> None:
+        rt.state = state
+        rt.last_error = error
+        await self.emit("app.state", rt.public())
+
+    # ---------- запуск ----------
+    async def launch(self, manifest: Manifest) -> dict:
+        rt = self.runtime(manifest)
+        if rt.lock.locked():
+            return {"status": "already_starting"}
+        async with rt.lock:
+            if rt.state in (State.RUNNING, State.BACKGROUND, State.FOREGROUND) and rt.all_pids():
+                await self.bring_to_front(rt)
+                return {"status": "focused"}
+            # окно могло пережить процесс-обёртку (Flatpak/Electron)
+            existing = await self._find_window(rt)
+            if existing:
+                rt.window_id = existing.wid
+                rt.known_pids.add(existing.pid)
+                await self.bring_to_front(rt)
+                return {"status": "focused"}
+            await self.pause_foreground()
+            rt.user_stopped = False
+            await self._spawn(rt)
+        return {"status": "started" if rt.state != State.FAILED else "failed", "error": rt.last_error}
+
+    async def _spawn(self, rt: AppRuntime) -> None:
+        await self._set(rt, State.STARTING)
+        env = os.environ.copy()
+        env.update({k: str(v) for k, v in rt.manifest.window.get("env", {}).items()})
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *[os.path.expanduser(a) for a in rt.manifest.launch],
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+                start_new_session=True,
+                env=env,
+            )
+        except (FileNotFoundError, PermissionError) as exc:
+            await self._set(rt, State.FAILED, f"не удалось запустить: {exc.strerror or exc}")
+            return
+        rt.proc = proc
+        rt.pid = proc.pid
+        rt.known_pids = {proc.pid}
+        rt.started_at = time.monotonic()
+        asyncio.create_task(self._watch(rt, proc))
+        win = await self._wait_window(rt)
+        if win is None:
+            if rt.all_pids():
+                await self._set(rt, State.RUNNING, "окно не найдено за отведённое время")
+            # иначе _watch уже обработал завершение
+            return
+        rt.window_id = win.wid
+        await self.bring_to_front(rt)
+
+    async def _find_window(self, rt: AppRuntime) -> windows.Window | None:
+        wcfg = rt.manifest.window
+        if not wcfg.get("wm_class") and not wcfg.get("title") and not rt.known_pids:
+            return None
+        found = windows.match(await windows.list_windows(), wcfg.get("wm_class"), wcfg.get("title"),
+                              rt.all_pids() if not wcfg.get("wm_class") else None)
+        return found[-1] if found else None
+
+    async def _wait_window(self, rt: AppRuntime) -> windows.Window | None:
+        deadline = time.monotonic() + float(rt.manifest.window.get("timeout_s", self.window_timeout))
+        while time.monotonic() < deadline:
+            if rt.state == State.FAILED or rt.user_stopped:
+                return None
+            win = await self._find_window(rt)
+            if win:
+                return win
+            await asyncio.sleep(0.4)
+        return None
+
+    async def _watch(self, rt: AppRuntime, proc: asyncio.subprocess.Process) -> None:
+        code = await proc.wait()
+        if rt.proc is not proc:
+            return
+        await asyncio.sleep(1.0)
+        if rt.all_pids() or await self._find_window(rt):
+            return  # дочерние процессы/окно живы (обёртка завершилась) — следит монитор
+        await self._handle_exit(rt, code)
+
+    async def _handle_exit(self, rt: AppRuntime, code: int | None) -> None:
+        was_foreground = self.foreground == rt.manifest.id
+        rt.proc = None
+        rt.pid = None
+        rt.window_id = None
+        if was_foreground:
+            self.foreground = None
+            await self.show_launcher()
+        if rt.user_stopped or code == 0:
+            await self._set(rt, State.STOPPED)
+            return
+        rt.crashes += 1
+        quick = time.monotonic() - rt.started_at < 20
+        if quick and rt.crashes <= self.crash_retries:
+            delay = 2 ** rt.crashes
+            log.warning("%s завершился с кодом %s при запуске, повтор через %s с", rt.manifest.id, code, delay)
+            await self._set(rt, State.FAILED, f"сбой при запуске (код {code}), повтор…")
+            await asyncio.sleep(delay)
+            if not rt.user_stopped:
+                await self._spawn(rt)
+            return
+        await self._set(rt, State.FAILED, f"приложение завершилось с ошибкой (код {code})")
+
+    # ---------- фокус ----------
+    async def bring_to_front(self, rt: AppRuntime) -> None:
+        if self.foreground and self.foreground != rt.manifest.id:
+            await self.pause_foreground()
+        if not rt.window_id or not any(w.wid == rt.window_id for w in await windows.list_windows()):
+            win = await self._find_window(rt)
+            rt.window_id = win.wid if win else None
+        if rt.window_id:
+            if rt.manifest.window.get("fullscreen", True):
+                await windows.fullscreen(rt.window_id)
+            await windows.activate(rt.window_id)
+        if rt.muted_by_manager:
+            await audio.mute_streams(rt.all_pids(), False)
+            rt.muted_by_manager = False
+        self.foreground = rt.manifest.id
+        rt.crashes = 0
+        await self._set(rt, State.FOREGROUND)
+
+    async def pause_foreground(self) -> dict:
+        """Уводит текущее приложение в фон: подтверждённая пауза, иначе глушение звука."""
+        app_id = self.foreground
+        if not app_id:
+            return {"paused": None}
+        rt = self.runtimes.get(app_id)
+        self.foreground = None
+        if rt is None or rt.state != State.FOREGROUND:
+            return {"paused": None}
+        adapter = get_adapter(rt.manifest.adapter)
+        paused = False
+        if "pause" in rt.manifest.capabilities:
+            try:
+                paused = await adapter.pause(rt)
+            except Exception:  # адаптер не должен ронять менеджер
+                log.exception("адаптер %s: ошибка pause", rt.manifest.adapter)
+        if not paused:
+            n = await audio.mute_streams(rt.all_pids(), True)
+            rt.muted_by_manager = n > 0
+        await self._set(rt, State.BACKGROUND)
+        return {"paused": paused, "muted": rt.muted_by_manager}
+
+    async def show_launcher(self) -> None:
+        found = windows.match(await windows.list_windows(), title=self.launcher_title)
+        if found:
+            await windows.activate(found[0].wid)
+        await self.emit("launcher.show", {})
+
+    async def home(self) -> dict:
+        result = await self.pause_foreground()
+        await self.show_launcher()
+        return result
+
+    # ---------- остановка ----------
+    async def stop(self, manifest: Manifest) -> dict:
+        rt = self.runtime(manifest)
+        rt.user_stopped = True
+        pids = rt.all_pids()
+        if rt.window_id:
+            await windows.close(rt.window_id)
+        deadline = time.monotonic() + self.stop_timeout
+        while time.monotonic() < deadline and any(pid_alive(p) for p in pids):
+            await asyncio.sleep(0.3)
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            alive = [p for p in pids if pid_alive(p)]
+            if not alive:
+                break
+            for p in alive:
+                try:
+                    os.kill(p, sig)
+                except ProcessLookupError:
+                    pass
+            await asyncio.sleep(2.0)
+        if self.foreground == manifest.id:
+            self.foreground = None
+            await self.show_launcher()
+        rt.proc = rt.pid = rt.window_id = None
+        rt.known_pids = set()
+        await self._set(rt, State.STOPPED)
+        return {"status": "stopped"}
+
+    # ---------- монитор ----------
+    async def monitor(self, interval: float = 2.0) -> None:
+        """Сверяет состояния с реальными окнами/процессами (окна, закрытые пользователем)."""
+        while True:
+            await asyncio.sleep(interval)
+            for rt in list(self.runtimes.values()):
+                if rt.state in (State.FOREGROUND, State.BACKGROUND, State.RUNNING) and rt.proc is None:
+                    if not rt.all_pids() and not await self._find_window(rt):
+                        rt.user_stopped = True  # окно закрыто изнутри приложения
+                        await self._handle_exit(rt, 0)

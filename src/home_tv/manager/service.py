@@ -1,0 +1,213 @@
+"""TV Manager: пользовательский asyncio-сервис с IPC через Unix-сокет (0600)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import socket
+import stat
+import sys
+from pathlib import Path
+from typing import Any
+
+from .. import __version__, protocol
+from ..config import Config
+from ..registry import Registry, is_installed
+from . import audio, power
+from .lifecycle import Lifecycle
+from .proc import run
+
+log = logging.getLogger("home_tv.manager")
+
+
+class Manager:
+    def __init__(self, config: Config):
+        self.config = config
+        self.registry = Registry([Path(p).expanduser() for p in config.get("apps.dirs", [])])
+        self.registry.scan()
+        self.clients: set[asyncio.StreamWriter] = set()
+        self.lifecycle = Lifecycle(
+            self.broadcast,
+            window_timeout=float(config.get("apps.window_timeout_s", 45)),
+            stop_timeout=float(config.get("apps.stop_timeout_s", 8)),
+            crash_retries=int(config.get("apps.crash_retries", 2)),
+        )
+
+    # ---------- события ----------
+    async def broadcast(self, name: str, data: dict) -> None:
+        frame = protocol.encode(protocol.event(name, data))
+        for writer in list(self.clients):
+            try:
+                writer.write(frame)
+                await asyncio.wait_for(writer.drain(), 2)
+            except (ConnectionError, asyncio.TimeoutError, RuntimeError):
+                self.clients.discard(writer)
+
+    # ---------- методы ----------
+    def _app(self, params: dict) -> Any:
+        app_id = params.get("id")
+        if not isinstance(app_id, str) or app_id not in self.registry.apps:
+            raise protocol.ProtocolError("not_found", "приложение не найдено")
+        return self.registry.apps[app_id]
+
+    def apps_list(self) -> list[dict]:
+        order = self.config.get("ui.order", [])
+        hidden = self.config.get("ui.hidden", [])
+        items = []
+        for m in self.registry.ordered(order, hidden):
+            rt = self.lifecycle.runtimes.get(m.id)
+            item = m.public()
+            item["installed"] = is_installed(m)
+            item["state"] = rt.state.value if rt else "stopped"
+            item["error"] = rt.last_error if rt else ""
+            items.append(item)
+        return items
+
+    async def network_status(self) -> dict:
+        code, out = await run(["ip", "-j", "-4", "addr", "show", "scope", "global"])
+        addrs = []
+        if code == 0:
+            try:
+                for iface in json.loads(out):
+                    for a in iface.get("addr_info", []):
+                        addrs.append({"iface": iface.get("ifname"), "ip": a.get("local")})
+            except json.JSONDecodeError:
+                pass
+        code, _ = await run(["ip", "route", "get", "1.1.1.1"])
+        return {"online": bool(addrs), "gateway": code == 0, "addresses": addrs, "hostname": socket.gethostname()}
+
+    async def dispatch(self, method: str, params: dict) -> Any:
+        if method == "hello":
+            return {"version": __version__, "protocol": protocol.PROTOCOL_VERSION}
+        if method == "apps.list":
+            return {"apps": self.apps_list(), "errors": self.registry.errors}
+        if method == "registry.rescan":
+            self.registry.scan()
+            await self.broadcast("apps.changed", {})
+            return {"count": len(self.registry.apps)}
+        if method == "app.launch":
+            return await self.lifecycle.launch(self._app(params))
+        if method == "app.stop":
+            return await self.lifecycle.stop(self._app(params))
+        if method == "home":
+            return await self.lifecycle.home()
+        if method == "status":
+            return {
+                "foreground": self.lifecycle.foreground,
+                "audio": await audio.get_volume(),
+                "network": await self.network_status(),
+            }
+        if method == "volume.change":
+            delta = params.get("delta", self.config.get("audio.volume_step", 5))
+            if not isinstance(delta, int) or abs(delta) > 50:
+                raise protocol.ProtocolError("bad_params", "delta: целое от -50 до 50")
+            result = await audio.change_volume(delta)
+            await self.broadcast("audio", result)
+            return result
+        if method == "volume.set":
+            value = params.get("value")
+            if not isinstance(value, int):
+                raise protocol.ProtocolError("bad_params", "value: целое 0..100")
+            result = await audio.set_volume(value)
+            await self.broadcast("audio", result)
+            return result
+        if method == "volume.mute":
+            result = await audio.toggle_mute()
+            await self.broadcast("audio", result)
+            return result
+        if method == "power":
+            try:
+                await power.perform(str(params.get("action")), bool(params.get("confirm", False)))
+            except PermissionError as exc:
+                raise protocol.ProtocolError("confirm_required", str(exc)) from None
+            except (ValueError, RuntimeError) as exc:
+                raise protocol.ProtocolError("power_failed", str(exc)) from None
+            return {"ok": True}
+        if method == "ui.get":
+            return self.config.get("ui", {})
+        if method == "ui.set":
+            try:
+                self.config.set_ui(str(params.get("key")), params.get("value"))
+            except ValueError as exc:
+                raise protocol.ProtocolError("bad_params", str(exc)) from None
+            await self.broadcast("ui.changed", self.config.get("ui", {}))
+            if params.get("key") in ("order", "hidden"):
+                await self.broadcast("apps.changed", {})
+            return self.config.get("ui", {})
+        raise protocol.ProtocolError("unknown_method", f"неизвестный метод {method}")
+
+    # ---------- соединения ----------
+    async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        sock = writer.get_extra_info("socket")
+        try:
+            creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+            uid = int.from_bytes(creds[4:8], sys.byteorder)
+        except OSError:
+            uid = -1
+        if uid != os.getuid():
+            writer.close()
+            return
+        self.clients.add(writer)
+        try:
+            while True:
+                try:
+                    line = await reader.readuntil(b"\n")
+                except asyncio.LimitOverrunError:
+                    writer.write(protocol.encode(protocol.error(None, "frame_too_large", "слишком большой кадр")))
+                    break
+                except asyncio.IncompleteReadError:
+                    break
+                req_id = None
+                try:
+                    msg = protocol.decode(line)
+                    req_id, method, params = protocol.parse_request(msg)
+                    result = await self.dispatch(method, params)
+                    reply = protocol.response(req_id, result)
+                except protocol.ProtocolError as exc:
+                    reply = protocol.error(req_id, exc.code, exc.message)
+                except Exception:
+                    log.exception("ошибка обработки запроса")
+                    reply = protocol.error(req_id, "internal", "внутренняя ошибка")
+                writer.write(protocol.encode(reply))
+                await writer.drain()
+        except ConnectionError:
+            pass
+        finally:
+            self.clients.discard(writer)
+            writer.close()
+
+    async def serve(self) -> None:
+        path = protocol.socket_path()
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(path.parent, 0o700)
+        if path.exists() or path.is_symlink():
+            if not stat.S_ISSOCK(path.lstat().st_mode):
+                raise SystemExit(f"{path} существует и не является сокетом")
+            path.unlink()
+        old = os.umask(0o177)
+        try:
+            server = await asyncio.start_unix_server(self.handle, path=str(path), limit=protocol.MAX_FRAME_BYTES)
+        finally:
+            os.umask(old)
+        os.chmod(path, 0o600)
+        log.info("TV Manager %s слушает %s, модулей: %d, отклонено: %d",
+                 __version__, path, len(self.registry.apps), len(self.registry.errors))
+        asyncio.create_task(self.lifecycle.monitor())
+        async with server:
+            await server.serve_forever()
+
+
+def main() -> None:
+    logging.basicConfig(level=os.environ.get("HOME_TV_LOG", "INFO"),
+                        format="%(levelname)s %(name)s: %(message)s")
+    manager = Manager(Config.load())
+    try:
+        asyncio.run(manager.serve())
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

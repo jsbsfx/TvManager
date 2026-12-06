@@ -1,0 +1,224 @@
+import asyncio
+import json
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+from home_tv import protocol
+from home_tv.config import Config, deep_merge
+from home_tv.manifest import ManifestError, load_manifest, parse_manifest
+from home_tv.registry import Registry
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+def good(app_id="demo", **over):
+    m = {"schema_version": 1, "id": app_id, "name": "Demo", "category": "video",
+         "launch": {"argv": ["true"]}, "icon": "icon.svg"}
+    m.update(over)
+    return m
+
+
+def write_module(base: Path, data: dict, name: str | None = None) -> Path:
+    d = base / (name or data["id"])
+    d.mkdir(parents=True)
+    (d / "manifest.json").write_text(json.dumps(data))
+    (d / "icon.svg").write_text("<svg/>")
+    return d
+
+
+# ---------- манифесты ----------
+def test_all_repo_manifests_valid():
+    reg = Registry([REPO / "apps"])
+    reg.scan()
+    assert not reg.errors, reg.errors
+    assert len(reg.apps) == 13
+    assert {"plex", "youtube", "kodi", "retroarch", "airplay", "vkvideo-atv"} <= set(reg.apps)
+
+
+@pytest.mark.parametrize("over,msg", [
+    ({"launch": {"argv": ["sh", "-c", "x"], "shell": True}}, "shell"),
+    ({"launch": {"argv": []}}, "argv"),
+    ({"icon": "../../etc/passwd"}, "пределы"),
+    ({"icon": "/etc/passwd"}, "небезопасный"),
+    ({"category": "evil"}, "category"),
+    ({"schema_version": 2}, "schema_version"),
+    ({"colors": ["red", "blue"]}, "colors"),
+    ({"adapter": "rm"}, "adapter"),
+])
+def test_bad_manifests(tmp_path, over, msg):
+    with pytest.raises(ManifestError, match=msg):
+        parse_manifest(good(**over), tmp_path / "demo")
+
+
+def test_dir_name_must_match_id(tmp_path):
+    with pytest.raises(ManifestError, match="каталог"):
+        parse_manifest(good(), tmp_path / "other")
+
+
+def test_unknown_capabilities_marked(tmp_path):
+    m = parse_manifest(good(capabilities=["pause", "teleport"]), tmp_path / "demo")
+    assert m.capabilities == ["pause"] and m.unknown_capabilities == ["teleport"]
+
+
+def test_registry_isolates_broken_module_and_user_override(tmp_path):
+    sys_dir, user_dir = tmp_path / "sys", tmp_path / "user"
+    write_module(sys_dir, good("a", name="System A"))
+    write_module(sys_dir, good("b"))
+    bad = write_module(sys_dir, good("c"))
+    (bad / "manifest.json").write_text("{not json")
+    write_module(user_dir, good("a", name="User A"))
+    reg = Registry([sys_dir, user_dir])
+    reg.scan()
+    assert set(reg.apps) == {"a", "b"}
+    assert reg.apps["a"].name == "User A"
+    assert len(reg.errors) == 1
+    assert [m.id for m in reg.ordered(["b", "zzz", "a"])] == ["b", "a"]
+    assert [m.id for m in reg.ordered(["b"], hidden=["a"])] == ["b"]
+
+
+# ---------- протокол ----------
+def test_protocol_roundtrip():
+    frame = protocol.encode(protocol.request("1", "apps.list"))
+    msg = protocol.decode(frame.strip())
+    assert protocol.parse_request(msg) == ("1", "apps.list", {})
+
+
+@pytest.mark.parametrize("raw,code", [
+    (b"{bad", "bad_json"),
+    (b"[]", "bad_frame"),
+    (b'{"v":99}', "bad_version"),
+])
+def test_protocol_errors(raw, code):
+    with pytest.raises(protocol.ProtocolError) as exc:
+        protocol.decode(raw)
+    assert exc.value.code == code
+
+
+def test_protocol_rejects_bad_request():
+    with pytest.raises(protocol.ProtocolError):
+        protocol.parse_request({"v": 1, "type": "request", "id": "", "method": "x"})
+    with pytest.raises(protocol.ProtocolError):
+        protocol.parse_request({"v": 1, "type": "request", "id": "1", "method": "x", "params": []})
+
+
+# ---------- конфигурация ----------
+def test_deep_merge():
+    assert deep_merge({"a": {"b": 1, "c": 2}}, {"a": {"b": 3}}) == {"a": {"b": 3, "c": 2}}
+
+
+def test_config_ui_validation_and_persist(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    cfg = Config.load()
+    assert cfg.get("display.mode") == "1920x1080"
+    cfg.set_ui("theme", "light")
+    with pytest.raises(ValueError):
+        cfg.set_ui("theme", "neon")
+    with pytest.raises(ValueError):
+        cfg.set_ui("launch_cmd", "rm -rf /")
+    assert Config.load().get("ui.theme") == "light"
+
+
+# ---------- менеджер + IPC (интеграционно, с подменой окон) ----------
+@pytest.fixture
+def manager_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "cfg"))
+    monkeypatch.setenv("HOME_TV_SOCKET", str(tmp_path / "run" / "m.sock"))
+    apps = tmp_path / "apps"
+    write_module(apps, good("sleeper", launch={"argv": [sys.executable, "-c", "import time; time.sleep(30)"]},
+                           window={"timeout_s": 1}))
+    write_module(apps, good("crasher", launch={"argv": [sys.executable, "-c", "import sys; sys.exit(3)"]},
+                           window={"timeout_s": 1}))
+    write_module(apps, good("missing", launch={"argv": ["/nonexistent/bin"]}))
+    from home_tv.manager import windows
+    from home_tv.manager import audio
+
+    async def no_windows():
+        return []
+
+    async def no_mute(pids, muted):
+        return 0
+    monkeypatch.setattr(windows, "list_windows", no_windows)
+    monkeypatch.setattr(audio, "mute_streams", no_mute)
+    cfg = Config.load()
+    cfg.data["apps"]["dirs"] = [str(apps)]
+    cfg.data["apps"]["crash_retries"] = 0
+    return cfg
+
+
+async def _client(path):
+    reader, writer = await asyncio.open_unix_connection(str(path))
+    n = 0
+
+    async def call(method, params=None):
+        nonlocal n
+        n += 1
+        writer.write(protocol.encode(protocol.request(str(n), method, params)))
+        await writer.drain()
+        while True:
+            msg = protocol.decode(await asyncio.wait_for(reader.readline(), 15))
+            if msg["type"] == "response" and msg["id"] == str(n):
+                return msg
+    return call, writer
+
+
+def test_manager_ipc_lifecycle(manager_env):
+    from home_tv.manager.service import Manager
+
+    async def scenario():
+        mgr = Manager(manager_env)
+        task = asyncio.create_task(mgr.serve())
+        path = protocol.socket_path()
+        for _ in range(50):
+            if path.exists():
+                break
+            await asyncio.sleep(0.05)
+        assert oct(path.stat().st_mode & 0o777) == "0o600"
+        call, writer = await _client(path)
+        assert (await call("hello"))["ok"]
+        apps = (await call("apps.list"))["result"]["apps"]
+        assert {a["id"] for a in apps} == {"sleeper", "crasher", "missing"}
+
+        # конкурентные запуски (два клиента: лаунчер и веб-пульт) не создают дубликатов
+        call2, writer2 = await _client(path)
+        r1, r2 = await asyncio.gather(call("app.launch", {"id": "sleeper"}), call2("app.launch", {"id": "sleeper"}))
+        writer2.close()
+        statuses = sorted([r1["result"]["status"], r2["result"]["status"]])
+        assert statuses == ["already_starting", "started"]
+        rt = mgr.lifecycle.runtimes["sleeper"]
+        assert rt.state.value == "running" and rt.pid
+        pid = rt.pid
+        again = await call("app.launch", {"id": "sleeper"})
+        assert again["result"]["status"] == "focused" and mgr.lifecycle.runtimes["sleeper"].pid == pid
+
+        # остановка завершает процесс
+        await call("app.stop", {"id": "sleeper"})
+        assert mgr.lifecycle.runtimes["sleeper"].state.value == "stopped"
+        await asyncio.sleep(0.3)
+        with pytest.raises(ProcessLookupError):
+            os.kill(pid, 0)
+
+        # сбой → failed с сообщением, без бесконечных перезапусков
+        await call("app.launch", {"id": "crasher"})
+        await asyncio.sleep(2.0)
+        crt = mgr.lifecycle.runtimes["crasher"]
+        assert crt.state.value == "failed" and "код 3" in crt.last_error
+
+        # отсутствующий бинарник
+        res = await call("app.launch", {"id": "missing"})
+        assert res["result"]["status"] == "failed"
+
+        # ошибки протокола
+        assert (await call("app.launch", {"id": "nope"}))["error"]["code"] == "not_found"
+        assert (await call("power", {"action": "reboot"}))["error"]["code"] == "confirm_required"
+        assert (await call("rm.rf"))["error"]["code"] == "unknown_method"
+        assert (await call("ui.set", {"key": "order", "value": ["crasher", "sleeper"]}))["ok"]
+        assert [a["id"] for a in (await call("apps.list"))["result"]["apps"]][:2] == ["crasher", "sleeper"]
+        writer.close()
+        task.cancel()
+
+    asyncio.run(scenario())

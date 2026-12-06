@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# Home TV — идемпотентная установка на Ubuntu Server LTS (amd64).
+# Запуск: из каталога репозитория администратором с sudo:  ./scripts/install.sh
+# Не меняет SSH, сеть и firewall. Изменяемые системные файлы сохраняются в /var/backups/home-tv/.
+set -euo pipefail
+
+TV_USER="${TV_USER:-tv}"
+PREFIX=/opt/home-tv
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+BACKUP="/var/backups/home-tv/$(date +%Y%m%d-%H%M%S)"
+log() { printf '\033[1;34m[home-tv]\033[0m %s\n' "$*"; }
+
+[ "$(uname -m)" = "x86_64" ] || { echo "Нужна архитектура x86_64"; exit 1; }
+. /etc/os-release
+[ "${ID}" = "ubuntu" ] || { echo "Поддерживается только Ubuntu"; exit 1; }
+log "ОС: ${PRETTY_NAME}"
+sudo -n true 2>/dev/null || { echo "Нужен sudo"; exit 1; }
+
+backup() {  # backup <путь>: сохранить существующий файл перед изменением
+  if sudo test -e "$1"; then sudo mkdir -p "$BACKUP$(dirname "$1")"; sudo cp -a "$1" "$BACKUP$1"; fi
+}
+install_file() {  # install_file <src> <dst> <mode> [owner]
+  local src=$1 dst=$2 mode=$3 owner=${4:-root}
+  if sudo test -f "$dst" && sudo cmp -s "$src" "$dst"; then return; fi
+  backup "$dst"
+  sudo install -D -m "$mode" -o "$owner" -g "$owner" "$src" "$dst"
+  log "обновлён $dst"
+}
+
+log "Системные пакеты"
+PKGS=(
+  locales git curl ca-certificates rsync
+  xserver-xorg-core xserver-xorg-input-libinput xinit x11-xserver-utils x11-utils xdotool wmctrl openbox unclutter-xfixes dbus-x11
+  intel-media-va-driver-non-free vainfo mesa-va-drivers mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools intel-gpu-tools
+  pipewire pipewire-pulse pipewire-alsa wireplumber alsa-utils rtkit libglib2.0-bin
+  edid-decode libinput-tools evtest v4l-utils cec-utils bluez
+  fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
+  python3-venv flatpak mpv scrot
+  python3-pyside6.qtquick python3-pyside6.qtqml python3-pyside6.qtgui python3-pyside6.qtnetwork python3-pyside6.qtsvg qt6-svg-plugins
+  qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-effects qml6-module-qtquick-shapes qml6-module-qtquick-controls
+  qml6-module-qtquick-layouts qml6-module-qtqml-workerscript qml6-module-qtquick-templates
+)
+missing=()
+for p in "${PKGS[@]}"; do dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || missing+=("$p"); done
+if [ ${#missing[@]} -gt 0 ]; then
+  sudo apt-get update -q
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "${missing[@]}"
+fi
+
+log "Пользователь ${TV_USER}"
+id "$TV_USER" >/dev/null 2>&1 || sudo useradd -m -s /bin/bash -c "Home TV" "$TV_USER"
+sudo usermod -aG video,render,audio,dialout "$TV_USER"
+TV_HOME=$(getent passwd "$TV_USER" | cut -d: -f6)
+sudo loginctl enable-linger "$TV_USER"
+
+log "Файлы проекта → ${PREFIX}"
+sudo mkdir -p "$PREFIX"
+sudo rsync -a --delete --exclude .git --exclude venv --exclude '__pycache__' --exclude '.pytest_cache' \
+  "$REPO"/ "$PREFIX"/
+sudo chown -R root:root "$PREFIX"
+if [ ! -x "$PREFIX/venv/bin/python3" ]; then
+  sudo python3 -m venv --system-site-packages "$PREFIX/venv"
+fi
+SITE=$("$PREFIX/venv/bin/python3" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')
+echo "$PREFIX/src" | sudo tee "$SITE/home_tv.pth" >/dev/null
+sudo ln -sf "$PREFIX/bin/home-tv-ctl" /usr/local/bin/home-tv-ctl
+sudo ln -sf "$PREFIX/bin/home-tv-doctor" /usr/local/bin/home-tv-doctor
+sudo mkdir -p /etc/home-tv
+sudo test -f /etc/home-tv/config.toml || printf '# Локальные переопределения Home TV (см. %s/config/default.toml)\n' "$PREFIX" | sudo tee /etc/home-tv/config.toml >/dev/null
+
+log "Автологин tty1 → Xorg → Openbox"
+tmp=$(mktemp)
+printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin %s --noclear %%I $TERM\n' "$TV_USER" > "$tmp"
+install_file "$tmp" /etc/systemd/system/getty@tty1.service.d/home-tv-autologin.conf 0644
+printf 'Section "Monitor"\n    Identifier "DP-1"\n    Option "PreferredMode" "1920x1080"\nEndSection\nSection "Device"\n    Identifier "intel"\n    Driver "modesetting"\n    Option "Monitor-DP-1" "DP-1"\nEndSection\n' > "$tmp"
+install_file "$tmp" /etc/X11/xorg.conf.d/10-home-tv-1080p.conf 0644
+printf 'allowed_users=console\nneeds_root_rights=auto\n' > "$tmp"
+install_file "$tmp" /etc/X11/Xwrapper.config 0644
+
+cat > "$tmp" <<'EOF'
+[ -f ~/.bashrc ] && . ~/.bashrc
+if [ -z "$DISPLAY" ] && [ "$(tty)" = /dev/tty1 ]; then
+  mkdir -p ~/.local/state
+  exec startx -- -nolisten tcp vt1 >~/.local/state/xorg-session.log 2>&1
+fi
+EOF
+install_file "$tmp" "$TV_HOME/.bash_profile" 0644 "$TV_USER"
+cat > "$tmp" <<'EOF'
+#!/bin/sh
+export XDG_SESSION_TYPE=x11
+systemctl --user import-environment DISPLAY XAUTHORITY XDG_SESSION_TYPE
+dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_SESSION_TYPE
+exec openbox-session
+EOF
+install_file "$tmp" "$TV_HOME/.xinitrc" 0755 "$TV_USER"
+install_file "$REPO/deploy/openbox/autostart" "$TV_HOME/.config/openbox/autostart" 0644 "$TV_USER"
+install_file "$REPO/deploy/openbox/rc.xml" "$TV_HOME/.config/openbox/rc.xml" 0644 "$TV_USER"
+rm -f "$tmp"
+
+log "Пользовательские systemd-службы"
+for u in "$REPO"/deploy/systemd/user/*; do
+  install_file "$u" "$TV_HOME/.config/systemd/user/$(basename "$u")" 0644 "$TV_USER"
+done
+sudo chown -R "$TV_USER:$TV_USER" "$TV_HOME/.config" "$TV_HOME/.local" 2>/dev/null || true
+TV_UID=$(id -u "$TV_USER")
+as_tv() { sudo -u "$TV_USER" XDG_RUNTIME_DIR="/run/user/$TV_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TV_UID/bus" "$@"; }
+as_tv systemctl --user daemon-reload
+as_tv systemctl --user enable home-tv-manager.service home-tv-launcher.service >/dev/null
+
+sudo systemctl daemon-reload
+if pgrep -u "$TV_USER" -x openbox >/dev/null; then
+  log "Сессия уже запущена: перезапуск служб Home TV"
+  as_tv systemctl --user restart home-tv-manager.service
+  as_tv systemctl --user restart home-tv-launcher.service
+  as_tv env DISPLAY=:0 XAUTHORITY="$TV_HOME/.Xauthority" openbox --reconfigure 2>/dev/null || true
+fi
+[ -d "$BACKUP" ] && log "Резервные копии: $BACKUP"
+log "Готово. Диагностика: home-tv-doctor"

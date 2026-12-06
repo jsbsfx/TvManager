@@ -1,0 +1,95 @@
+import QtQuick
+import QtQuick.Effects
+
+// Плитка приложения: градиент, глиф, подпись под плиткой при фокусе.
+Item {
+    id: root
+    property var app: ({})
+    property bool focused: false
+    property bool moving: false
+    property int dur: 200
+    property bool parallax: true
+    property real tiltX: 0      // -1..1, направление последнего перемещения
+    property bool dark: true
+    width: 300; height: 180
+
+    readonly property bool installed: app.installed === true
+    readonly property string state_: app.state || "stopped"
+
+    z: focused ? 10 : 0
+    scale: focused ? 1.12 : 1.0
+    Behavior on scale { NumberAnimation { duration: root.dur; easing.type: Easing.OutCubic } }
+
+    Rectangle {
+        id: card
+        anchors.fill: parent
+        radius: 20
+        antialiasing: true
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: (root.app.colors || ["#333344"])[0] }
+            GradientStop { position: 1.0; color: (root.app.colors || ["#333344", "#111118"])[1] }
+        }
+        opacity: root.installed ? 1.0 : 0.55
+        border.width: root.moving ? 4 : 0
+        border.color: "#ffffff"
+        clip: true
+
+        Image {
+            id: glyph
+            source: root.app.icon ? "file://" + root.app.icon : ""
+            sourceSize.width: 96; sourceSize.height: 96
+            width: 96; height: 96
+            smooth: true
+            asynchronous: true
+            cache: true
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: -14
+            anchors.horizontalCenterOffset: root.parallax && root.focused ? root.tiltX * 6 : 0
+            Behavior on anchors.horizontalCenterOffset { NumberAnimation { duration: root.dur * 1.5; easing.type: Easing.OutCubic } }
+        }
+        Text {
+            text: root.app.name || ""
+            color: "white"
+            font.pixelSize: 26
+            font.weight: Font.DemiBold
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 16
+            anchors.horizontalCenterOffset: glyph.anchors.horizontalCenterOffset * 0.5
+        }
+        // Блик при фокусе (статический, без постоянной анимации)
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            visible: root.focused
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.20) }
+                GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.0) }
+            }
+        }
+        // Индикатор состояния
+        Rectangle {
+            visible: root.state_ === "background" || root.state_ === "foreground" || root.state_ === "running"
+            width: 12; height: 12; radius: 6
+            color: "#4ade80"
+            anchors { top: parent.top; right: parent.right; margins: 14 }
+        }
+        Rectangle {
+            visible: !root.installed
+            anchors { top: parent.top; left: parent.left; margins: 12 }
+            radius: 8; color: Qt.rgba(0, 0, 0, 0.45)
+            width: badge.implicitWidth + 16; height: badge.implicitHeight + 8
+            Text { id: badge; anchors.centerIn: parent; text: "не установлено"; color: "#e5e5e5"; font.pixelSize: 16 }
+        }
+    }
+
+    layer.enabled: root.focused && root.dur > 0
+    layer.effect: MultiEffect {
+        shadowEnabled: true
+        shadowColor: "#000000"
+        shadowOpacity: root.dark ? 0.65 : 0.35
+        shadowBlur: 0.9
+        shadowVerticalOffset: 14
+        autoPaddingEnabled: true
+    }
+}

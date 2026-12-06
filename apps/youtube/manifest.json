@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "youtube",
+  "name": "YouTube",
+  "version": "0.1.0",
+  "category": "video",
+  "kind": "app",
+  "launch": {
+    "argv": [
+      "flatpak",
+      "run",
+      "rocks.shy.VacuumTube"
+    ]
+  },
+  "adapter": "mpris",
+  "capabilities": [
+    "pause",
+    "status",
+    "focus",
+    "back",
+    "quality_limit_1080p"
+  ],
+  "input_profile": "remote+gamepad",
+  "icon": "icon.svg",
+  "colors": [
+    "#ff2d2d",
+    "#4a0606"
+  ],
+  "tagline": "YouTube в ТВ-интерфейсе Leanback",
+  "window": {
+    "wm_class": "[Vv]acuum[Tt]ube",
+    "fullscreen": true
+  },
+  "healthcheck": {
+    "binary": "/var/lib/flatpak/app/rocks.shy.VacuumTube"
+  },
+  "settings_schema": {},
+  "install": {
+    "hint": "выбор клиента после сравнения",
+    "status": "not_installed"
+  }
+}
