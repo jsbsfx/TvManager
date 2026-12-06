@@ -267,6 +267,11 @@ def test_flatpak_pid_helpers():
     from home_tv.manager.proc import flatpak_app_id, pid_owned
     assert flatpak_app_id(["flatpak", "run", "--branch=stable", "tv.plex.PlexHTPC", "--x"]) == "tv.plex.PlexHTPC"
     assert flatpak_app_id(["flatpak", "run", "--command", "~/x/Plex", "tv.plex.PlexHTPC"]) == "tv.plex.PlexHTPC"
+    assert flatpak_app_id(["flatpak", "run", "--command=~/x/Plex", "tv.plex.PlexHTPC"]) == "tv.plex.PlexHTPC"
     assert flatpak_app_id(["/snap/bin/plex-htpc"]) is None
+    from home_tv.manager.lifecycle import expand_arg
+    home = os.path.expanduser("~")
+    assert expand_arg("--command=~/x") == f"--command={home}/x"
+    assert expand_arg("~/y") == f"{home}/y" and expand_arg("a=~b") == "a=~b"
     assert pid_owned(os.getpid())
     assert not pid_owned(1) or os.getuid() == 0  # init — чужой процесс

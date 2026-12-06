@@ -65,6 +65,14 @@ class AppRuntime:
         return {"id": self.manifest.id, "state": self.state.value, "error": self.last_error}
 
 
+def expand_arg(arg: str) -> str:
+    """~ в начале аргумента или после '=' (--command=~/x) → домашний каталог."""
+    if arg.startswith("-") and "=~" in arg:
+        opt, val = arg.split("=", 1)
+        return f"{opt}={os.path.expanduser(val)}"
+    return os.path.expanduser(arg)
+
+
 Emit = Callable[[str, dict], Awaitable[None]]
 
 
@@ -121,7 +129,7 @@ class Lifecycle:
         env.update({k: str(v) for k, v in rt.manifest.window.get("env", {}).items()})
         try:
             proc = await asyncio.create_subprocess_exec(
-                *[os.path.expanduser(a) for a in rt.manifest.launch],
+                *[expand_arg(a) for a in rt.manifest.launch],
                 stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.DEVNULL,

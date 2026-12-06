@@ -93,6 +93,12 @@ if ! sudo test -s "$SECRETS"; then
   fi
 fi
 
+# Часовой пояс (часы в шапке лаунчера): по умолчанию Москва, UTC+3
+TZ_NAME="${HOME_TV_TIMEZONE:-Europe/Moscow}"
+if [ "$(timedatectl show -p Timezone --value 2>/dev/null)" != "$TZ_NAME" ]; then
+  sudo timedatectl set-timezone "$TZ_NAME" && log "часовой пояс: $TZ_NAME"
+fi
+
 log "Автологин tty1 → Xorg → Openbox"
 tmp=$(mktemp)
 printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin %s --noclear %%I $TERM\n' "$TV_USER" > "$tmp"
