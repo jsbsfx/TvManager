@@ -65,6 +65,16 @@ class Manager:
                 "available": self._display_available, "pending_s": left,
                 "previous": pend["previous"] if pend else None}
 
+    async def _relaunch_ui(self) -> None:
+        """После смены режима: лаунчер перезапускается под новый масштаб. Некоторые приложения
+        (Plex HTPC) при смене режима экрана сами выходят на передний план — возвращаем лаунчер."""
+        fg = self.lifecycle.foreground
+        await self._restart_launcher()
+        for delay in (1.5, 2.5):
+            await asyncio.sleep(delay)
+            if fg is None and self.lifecycle.foreground is None:
+                await self.lifecycle.show_launcher()
+
     async def _restart_launcher(self) -> None:
         # частая смена разрешения не должна упираться в StartLimitBurst юнита
         await run(["systemctl", "--user", "reset-failed", "home-tv-launcher.service"], timeout=10)
@@ -87,7 +97,7 @@ class Manager:
                 self._display_pending = None
                 await asyncio.to_thread(display.apply, prev)
                 self.config.set_ui("resolution", prev)
-                await self._restart_launcher()
+                asyncio.create_task(self._relaunch_ui())
                 return {"status": "reverted"}
         if not await asyncio.to_thread(display.apply, res):
             raise protocol.ProtocolError("failed", "не удалось включить режим")
@@ -96,7 +106,7 @@ class Manager:
         self._display_pending = {"previous": prev, "deadline": loop.time() + self.DISPLAY_CONFIRM_S,
                                  "task": asyncio.create_task(self._display_revert_later())}
         log.info("разрешение: %s → %s (ждём подтверждения)", prev, res)
-        await self._restart_launcher()
+        asyncio.create_task(self._relaunch_ui())
         return {"status": "pending", "confirm_s": self.DISPLAY_CONFIRM_S}
 
     async def _display_revert_later(self) -> None:
@@ -107,7 +117,7 @@ class Manager:
         log.warning("разрешение не подтверждено — возвращаю %s", pend["previous"])
         await asyncio.to_thread(display.apply, pend["previous"])
         self.config.set_ui("resolution", pend["previous"])
-        await self._restart_launcher()
+        await self._relaunch_ui()
 
     def display_confirm(self) -> dict:
         pend, self._display_pending = self._display_pending, None
