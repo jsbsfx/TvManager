@@ -300,13 +300,21 @@ class Cec:
         if data and len(data) >= 2 and data[0] == REPORT_POWER_STATUS:
             self._tv_power(data[1])
 
-    async def tv_on(self) -> None:
-        """Включить телевизор и переключить его на вход приставки."""
-        await self.send(TV, bytes([IMAGE_VIEW_ON]))
-        await asyncio.sleep(0.3)
-        await self.send(BROADCAST, bytes([ACTIVE_SOURCE]) + self._pa_bytes())
-        self.active = True
+    async def tv_on(self, attempts: int = 6) -> None:
+        """Включить телевизор и переключить его на вход приставки. Пока телевизор
+        засыпает (несколько секунд после выключения), Image View On он игнорирует —
+        повторяем, пока не включится."""
         log.info("CEC: включаю телевизор")
+        for i in range(attempts):
+            await self.send(TV, bytes([IMAGE_VIEW_ON]))
+            await asyncio.sleep(0.3)
+            await self.send(BROADCAST, bytes([ACTIVE_SOURCE]) + self._pa_bytes())
+            self.active = True
+            await asyncio.sleep(2.0)
+            await self.poll_tv()
+            if self.tv_power in (POWER_ON, POWER_TO_ON):
+                return
+        log.warning("CEC: телевизор не включился")
 
     async def tv_standby(self) -> None:
         log.info("CEC: выключаю телевизор")
@@ -328,11 +336,9 @@ class Cec:
             try:
                 if not self.available or self._phys_addr() == 0xFFFF:
                     if await self.setup() and first:
-                        # старт системы (а не перезапуск менеджера) — как после пробуждения
-                        if _uptime() < 180:
-                            await self._after_wake()
-                        else:
-                            self.quiet(10)
+                        # старт системы или менеджера — телевизор не трогаем: после перебоя
+                        # питания приставка загрузится сама, а телевизор пусть останется выключенным
+                        self.quiet(10)
                     first = False if self.available else first
                 now_gap = _sleep_gap()
                 if now_gap - gap > 2.0:   # система спала
@@ -359,6 +365,3 @@ def _sleep_gap() -> float:
     """Сколько система провела во сне с загрузки (CLOCK_BOOTTIME − CLOCK_MONOTONIC)."""
     return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
 
-
-def _uptime() -> float:
-    return time.clock_gettime(time.CLOCK_BOOTTIME)

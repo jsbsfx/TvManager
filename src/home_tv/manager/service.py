@@ -17,7 +17,7 @@ from .. import __version__, display, protocol
 from ..config import Config
 from ..registry import Registry, is_installed
 from . import audio, freeze, inputs, power, windows
-from .cec import MUTE, VOLUME_DOWN, VOLUME_UP, Cec
+from .cec import MUTE, POWER_STANDBY, POWER_TO_STANDBY, VOLUME_DOWN, VOLUME_UP, Cec
 from .adapters import get_adapter
 from .airplay_watch import AirPlayWatcher
 from .fade import Fader
@@ -289,7 +289,7 @@ class Manager:
         self.standby = False
         log.info("выход из ожидания")
         if tv_on and self.config.get("ui.cec_tv_power", True) is not False and self.cec.available:
-            await self.cec.tv_on()
+            asyncio.ensure_future(self.cec.tv_on())   # с повторами — не держать кнопку
 
     async def _sleep(self) -> None:
         """Сон по пульту/меню: ожидание или настоящий сон — по настройке."""
@@ -490,7 +490,10 @@ class Manager:
             # Кнопка Power пульта — одно нажатие: телевизор и приставка вместе.
             # Работает — ожидание (ТВ выключается по CEC, приложения засыпают);
             # в ожидании — включить ТВ на входе приставки. В режиме «глубокий сон» — сон S3.
-            if self.standby:
+            tv_off = self.cec.available and self.cec.tv_power in (POWER_STANDBY, POWER_TO_STANDBY)
+            if self.standby or tv_off:
+                # телевизор выключен (в т.ч. своим пультом) — включить его на входе приставки
+                self.standby = True
                 await self.exit_standby(tv_on=True)
                 return {"action": "wake"}
             try:
