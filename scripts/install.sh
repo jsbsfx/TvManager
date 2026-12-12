@@ -33,7 +33,7 @@ PKGS=(
   xserver-xorg-core xserver-xorg-input-libinput xinit x11-xserver-utils x11-utils xdotool wmctrl openbox unclutter-xfixes dbus-x11
   intel-media-va-driver-non-free vainfo mesa-va-drivers mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools intel-gpu-tools
   pipewire pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth alsa-utils rtkit libglib2.0-bin
-  edid-decode libinput-tools evtest v4l-utils cec-utils inputattach bluez steam-devices
+  edid-decode libinput-tools evtest v4l-utils cec-utils inputattach bluez bluez-tools steam-devices
   fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
   python3-venv flatpak mpv scrot avahi-utils
   python3-fastapi python3-uvicorn python3-websockets python3-qrcode python3-cryptography
@@ -166,7 +166,7 @@ sudo chown -R "$TV_USER:$TV_USER" "$TV_HOME/.config" "$TV_HOME/.local" 2>/dev/nu
 TV_UID=$(id -u "$TV_USER")
 as_tv() { sudo -u "$TV_USER" XDG_RUNTIME_DIR="/run/user/$TV_UID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TV_UID/bus" "$@"; }
 as_tv systemctl --user daemon-reload
-as_tv systemctl --user enable home-tv-manager.service home-tv-launcher.service home-tv-airplay.service home-tv-webremote.service >/dev/null
+as_tv systemctl --user enable home-tv-manager.service home-tv-launcher.service home-tv-airplay.service home-tv-webremote.service home-tv-bt-agent.service >/dev/null
 
 sudo systemctl daemon-reload
 if pgrep -u "$TV_USER" -x openbox >/dev/null; then

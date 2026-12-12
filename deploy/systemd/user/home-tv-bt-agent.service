@@ -1,0 +1,13 @@
+[Unit]
+Description=Home TV — агент Bluetooth (сопряжение без PIN: наушники, геймпады)
+# Геймпады (Xbox и др.) просят подтвердить сопряжение уже после команды pair — без постоянного
+# агента BlueZ отказывает («No agent available»). bt-agent NoInputNoOutput подтверждает сам.
+PartOf=home-tv-session.target
+
+[Service]
+ExecStart=/usr/bin/bt-agent --capability=NoInputNoOutput
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=home-tv-session.target

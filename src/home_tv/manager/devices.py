@@ -3,8 +3,9 @@
 Аудиовыход — устройство PipeWire «Audio/Sink» по умолчанию (wpctl set-default): звук всех
 приложений идёт туда (HDMI телевизора, Bluetooth-наушники…).
 
-Bluetooth — BlueZ: состояние одной командой (busctl, ObjectManager), действия — bluetoothctl
-(спаривание с агентом NoInputNoOutput: наушники и геймпады без PIN). Подключили наушники —
+Bluetooth — BlueZ: состояние одной командой (busctl, ObjectManager), действия — bluetoothctl;
+подтверждает сопряжение постоянный агент (служба home-tv-bt-agent, NoInputNoOutput): наушники и
+геймпады без PIN. Подключили наушники —
 звук сразу переключается на них.
 """
 
@@ -138,7 +139,8 @@ async def bt_connect(mac: str) -> bool:
     mac = _mac(mac)
     st = {d["mac"]: d for d in (await bluetooth())["devices"]}.get(mac, {})
     if not st.get("paired"):
-        out = await _btctl("pair", mac, timeout=25, agent=True)
+        # подтверждение сопряжения — постоянный агент home-tv-bt-agent (bt-agent NoInputNoOutput)
+        out = await _btctl("pair", mac, timeout=25)
         if "Pairing successful" not in out and "AlreadyExists" not in out:
             log.info("Bluetooth: спаривание %s не удалось", mac)
     await _btctl("trust", mac, timeout=5)

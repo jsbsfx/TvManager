@@ -348,4 +348,7 @@
 - Геймпады для Steam Link — steam-devices (udev-правила доступа), у Flatpak Steam Link
   devices=all.
 - Зелёная точка «открыто» на плитке убрана (значок звука остался).
+- Сопряжение геймпадов (Xbox BLE) требует подтверждения уже после `pair` — временный агент
+  bluetoothctl к тому моменту закрыт («No agent available»). Постоянный агент — служба
+  home-tv-bt-agent (bt-agent из bluez-tools, NoInputNoOutput, агент по умолчанию).
 
