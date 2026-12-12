@@ -351,4 +351,7 @@
 - Сопряжение геймпадов (Xbox BLE) требует подтверждения уже после `pair` — временный агент
   bluetoothctl к тому моменту закрыт («No agent available»). Постоянный агент — служба
   home-tv-bt-agent (bt-agent из bluez-tools, NoInputNoOutput, агент по умолчанию).
+- Xbox по Bluetooth не виден Steam Link: evdev-устройство udev принимал за клавиатуру
+  (без ID_INPUT_JOYSTICK — нет uaccess), hidraw — только root. Правило 73-home-tv-gamepads:
+  BT-геймпады Microsoft/Sony/Nintendo/8BitDo — джойстик + uaccess для evdev и hidraw.
 

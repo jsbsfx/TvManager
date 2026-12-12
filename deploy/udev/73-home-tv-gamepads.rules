@@ -1,0 +1,7 @@
+# Home TV: Bluetooth-геймпады (Xbox, PlayStation, Nintendo, 8BitDo) — доступ пользователю
+# сеанса (uaccess) к evdev и hidraw: Steam Link (SDL), RetroArch открывают их напрямую.
+# Xbox по Bluetooth система принимала за клавиатуру (кнопка «поделиться») — без признака
+# джойстика стандартные правила доступа не срабатывали, а logind следил за ним как за кнопкой
+# питания.
+SUBSYSTEM=="input", KERNEL=="event*|js*", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="045e|054c|057e|2dc8", ENV{ID_INPUT_JOYSTICK}="1", TAG+="uaccess", TAG-="power-switch"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="0005:045E:*|0005:054C:*|0005:057E:*|0005:2DC8:*", TAG+="uaccess"
