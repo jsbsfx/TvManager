@@ -1,3 +1,5 @@
 # Home TV: адаптер HDMI-CEC Pulse-Eight (USB и внутренний для NUC) — драйвер ядра pulse8-cec
 # через inputattach (служба home-tv-cec-attach); /dev/cec0 — группа video (пользователь tv)
 SUBSYSTEM=="tty", ATTRS{idVendor}=="2548", ATTRS{idProduct}=="1001|1002", SYMLINK+="pulse8-cec", TAG+="systemd", ENV{SYSTEMD_WANTS}+="home-tv-cec-attach.service"
+# адаптер будит приставку из сна по USB (Remote Wakeup), когда включают телевизор
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2548", ATTR{idProduct}=="1001|1002", TEST=="power/wakeup", ATTR{power/wakeup}="enabled"
