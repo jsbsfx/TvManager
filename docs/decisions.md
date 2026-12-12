@@ -307,4 +307,9 @@
 - Пробуждение: пульт — USB wakeup и у приёмника, и у корневого USB 2.0-хаба (usb1 был
   выключен). Телевизор — драйвер с persistent_config=1 (deploy/modprobe): адаптер хранит
   адрес/имя у себя и остаётся в «самостоятельном» режиме, когда приставка спит.
+- Из S3 этот NUC7 (BIOS 0052) от USB не просыпается (в BIOS есть только «Wake on USB from
+  S5»). s2idle пробовали — после пробуждения чёрный экран, откатили. Пробуждение по ТВ —
+  настройка BIOS: Devices → Legacy Device Configuration → HDMI CEC Control:
+  TV HDMI Port = HDMI 1, Auto Turn On TV = From S3/S4/S5 Boot, Auto Turn Off TV = When S0 to
+  S3/S4/S5, Wake On TV = From S3/S4/S5, Standby by TV = Disable (сон по ТВ делает менеджер).
 
