@@ -110,6 +110,8 @@ fi
 
 # кнопка питания (пульт, HDMI-CEC при выключении телевизора) — сон; долгое нажатие — выключение
 install_file "$REPO/deploy/logind/90-home-tv-power.conf" /etc/systemd/logind.conf.d/90-home-tv-power.conf 0644
+# сон s2idle: из глубокого сна (S3) NUC7 не просыпается от USB (пульт, адаптер HDMI-CEC)
+install_file "$REPO/deploy/sleep/90-home-tv.conf" /etc/systemd/sleep.conf.d/90-home-tv.conf 0644
 sudo systemctl kill -s HUP systemd-logind
 
 log "Автологин tty1 → Xorg → Openbox"
