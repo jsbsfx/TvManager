@@ -817,8 +817,11 @@ def test_freeze_app_cgroups(tmp_path):
         (d / "cgroup.freeze").write_text("0\n")
     # только отдельный Flatpak-scope; cgroup менеджера — никогда
     assert freeze.app_cgroups({10, 11, 20}, root, proc) == [root / app.lstrip("/")]
-    # в scope есть чужой процесс — не морозим
+    # в scope есть процесс, которого приложение не знает: без others — не морозим,
+    # с others — морозим, если это не процесс другого открытого приложения
     assert freeze.app_cgroups({10}, root, proc) == []
+    assert freeze.app_cgroups({10}, root, proc, others={20}) == [root / app.lstrip("/")]
+    assert freeze.app_cgroups({10}, root, proc, others={11}) == []
     cgs = freeze.app_cgroups({10, 11}, root, proc)
     assert freeze.set_frozen(cgs, True) == 1 and (cgs[0] / "cgroup.freeze").read_text() == "1"
     assert freeze.thaw_all_apps(1001, root) == 1 and (cgs[0] / "cgroup.freeze").read_text() == "0"
@@ -832,7 +835,7 @@ def test_freeze_idle_and_thaw(tmp_path, monkeypatch):
         pass
 
     frozen = {}
-    monkeypatch.setattr(freeze, "app_cgroups", lambda pids: [tmp_path / "cg"] if pids else [])
+    monkeypatch.setattr(freeze, "app_cgroups", lambda pids, others=None: [tmp_path / "cg"] if pids else [])
     monkeypatch.setattr(freeze, "set_frozen", lambda cgs, f: frozen.update({str(c): f for c in cgs}) or len(cgs))
     monkeypatch.setattr(freeze, "android_cgroup", lambda: None)
     lc = Lifecycle(emit, keep_alive=["youtube"])

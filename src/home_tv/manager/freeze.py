@@ -37,8 +37,11 @@ def pid_cgroup(pid: int, proc: Path = Path("/proc")) -> str | None:
     return None
 
 
-def app_cgroups(pids: set[int], root: Path = CGROOT, proc: Path = Path("/proc")) -> list[Path]:
-    """Отдельные cgroup приложения (Flatpak-scope), целиком состоящие из его процессов."""
+def app_cgroups(pids: set[int], root: Path = CGROOT, proc: Path = Path("/proc"),
+                others: set[int] | None = None) -> list[Path]:
+    """Отдельные cgroup приложения (Flatpak-scope). Scope морозится, если в нём нет процессов
+    других открытых приложений (others); без others — только если все процессы в нём его
+    (дочерние процессы Chromium менеджер не всегда видит своими — тогда нужен others)."""
     out = []
     for rel in sorted({c for c in (pid_cgroup(p, proc) for p in pids) if c}):
         if not APP_SCOPE.search(rel):
@@ -48,7 +51,9 @@ def app_cgroups(pids: set[int], root: Path = CGROOT, proc: Path = Path("/proc"))
             members = {int(x) for x in (cg / "cgroup.procs").read_text().split()}
         except (OSError, ValueError):
             continue
-        if members and members <= pids:   # чужих процессов в scope нет
+        if not members:
+            continue
+        if members <= pids or (others is not None and members & pids and not members & others):
             out.append(cg)
     return out
 
@@ -69,6 +74,12 @@ def is_frozen(cg: Path) -> bool:
         return "frozen 1" in (cg / "cgroup.events").read_text().splitlines()
     except OSError:
         return False
+
+
+def pid_frozen(pid: int, root: Path = CGROOT, proc: Path = Path("/proc")) -> bool:
+    """Процесс спит (его cgroup заморожена) — по D-Bus он не ответит до пробуждения."""
+    rel = pid_cgroup(pid, proc)
+    return bool(rel) and is_frozen(root / rel.lstrip("/"))
 
 
 def thaw_all_apps(uid: int, root: Path = CGROOT) -> int:

@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from .. import freeze
 from ..proc import descendants, run
 from .base import BaseAdapter
 
@@ -64,7 +65,9 @@ class MprisAdapter(BaseAdapter):
         rx = re.compile(rt.manifest.media_match, re.I) if rt.manifest.media_match else None
         found = []
         for name in await players():
-            pid = await owner_pid(name)
+            pid = await owner_pid(name)   # отвечает шина, а не сам плеер
+            if pid is not None and freeze.pid_frozen(pid):
+                continue  # плеер спящего приложения: не ответит, ждали бы таймаут
             if pid is not None and pid in pids:
                 found.append(name)
                 continue

@@ -556,7 +556,9 @@ class Lifecycle:
                     or rt.background_since is None or not self._freezable(rt)
                     or now - rt.background_since < self.freeze_after_s):
                 continue
-            cgs = freeze.app_cgroups(rt.all_pids())
+            others = set().union(*(o.all_pids() for o in self.runtimes.values()
+                                   if o is not rt and o.state != State.STOPPED))
+            cgs = freeze.app_cgroups(rt.all_pids(), others=others)
             if not cgs:
                 # нет отдельной cgroup (не Flatpak) — не морозим; звук глушим, как раньше
                 rt.no_sleep = True
@@ -590,7 +592,9 @@ class Lifecycle:
             return
         if not rt.frozen:
             return
-        freeze.set_frozen(freeze.app_cgroups(rt.all_pids()), False)
+        others = set().union(*(o.all_pids() for o in self.runtimes.values()
+                               if o is not rt and o.state != State.STOPPED))
+        freeze.set_frozen(freeze.app_cgroups(rt.all_pids(), others=others), False)
         rt.frozen = False
         log.info("%s: проснулось", rt.manifest.id)
 
