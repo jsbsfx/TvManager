@@ -271,6 +271,9 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
   # Kodi: «Назад» пульта — на уровень вверх в меню, остановка при просмотре
   install_file "$REPO/deploy/kodi/home-tv.xml" \
     "$TV_HOME/.var/app/tv.kodi.Kodi/data/userdata/keymaps/home-tv.xml" 0644 "$TV_USER"
+  # CEC в Kodi выключен: адаптер держит система (драйвер ядра), пульт ТВ — обычные клавиши
+  install_file "$REPO/deploy/kodi/usb_2548_1002_CEC_Adapter.xml" \
+    "$TV_HOME/.var/app/tv.kodi.Kodi/data/userdata/peripheral_data/usb_2548_1002_CEC_Adapter.xml" 0644 "$TV_USER"
   # Kodi: главное меню Estuary — «Видео» выше «Дополнений» (копия встроенной обложки)
   ESTUARY=/var/lib/flatpak/app/tv.kodi.Kodi/current/active/files/share/kodi/addons/skin.estuary
   if [ -d "$ESTUARY" ]; then

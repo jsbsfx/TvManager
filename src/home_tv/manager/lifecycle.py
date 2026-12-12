@@ -93,6 +93,16 @@ def expand_arg(arg: str) -> str:
 Emit = Callable[[str, dict], Awaitable[None]]
 
 
+def _raise_nofile() -> None:
+    """Приложениям — лимит открытых файлов до системного максимума (а не 1024): Kodi 21
+    теряет дескрипторы «заборов» видеокарты (sync_file) и за минуты упирался в 1024 —
+    ошибки рендера, отказ JSON-RPC."""
+    import resource
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if soft < hard:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (hard, hard))
+
+
 class Lifecycle:
     def __init__(self, emit: Emit, window_timeout: float = 45.0, stop_timeout: float = 8.0,
                  crash_retries: int = 2, launcher_title: str = "^Home TV$",
@@ -181,6 +191,7 @@ class Lifecycle:
                 stderr=asyncio.subprocess.DEVNULL,
                 start_new_session=True,
                 env=env,
+                preexec_fn=_raise_nofile,
             )
         except (FileNotFoundError, PermissionError) as exc:
             await self._set(rt, State.FAILED, f"не удалось запустить: {exc.strerror or exc}")
