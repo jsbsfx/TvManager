@@ -16,7 +16,7 @@ from typing import Any
 from .. import __version__, display, protocol
 from ..config import Config
 from ..registry import Registry, is_installed
-from . import audio, freeze, inputs, power, windows
+from . import audio, devices, freeze, inputs, power, windows
 from .cec import MUTE, POWER_STANDBY, POWER_TO_STANDBY, VOLUME_DOWN, VOLUME_UP, Cec
 from .adapters import get_adapter
 from .airplay_watch import AirPlayWatcher
@@ -72,6 +72,7 @@ class Manager:
         self.pointer = Pointer()
         # HDMI-CEC: телевизор и приставка управляют друг другом (питание, громкость)
         self.cec = Cec(on_tv_standby=self._cec_tv_standby, on_tv_on=self._cec_tv_on)
+        self._bt_scanning = False
         self.standby = False   # режим ожидания: ТВ выключен, приложения спят, система — нет
         self.cec.on_wake = self._cec_wake
         self.back_hold = BackHold(self._close_hint, self.close_foreground,
@@ -251,6 +252,41 @@ class Manager:
         if self.config.get("apps.background_policy", "keep") != "unload":
             return 0.0
         return 60.0 * float(self.config.get("apps.unload_after_min", 0))
+
+    # ---------- аудиовыходы, Bluetooth ----------
+    async def devices_state(self) -> dict:
+        bt = await devices.bluetooth()
+        bt["scanning"] = self._bt_scanning
+        return {"outputs": await devices.outputs(), "bluetooth": bt}
+
+    async def _bt_action(self, method: str, mac: str | None, on: bool) -> None:
+        try:
+            if method == "bt.scan":
+                if self._bt_scanning:
+                    return
+                self._bt_scanning = True
+                scan = asyncio.create_task(devices.bt_scan(25))
+                while not scan.done():
+                    await asyncio.sleep(2)
+                    await self.broadcast("devices", await self.devices_state())
+                self._bt_scanning = False
+            elif method == "bt.connect":
+                await self.broadcast("toast", {"message": "Bluetooth: подключаю…"})
+                ok = await devices.bt_connect(mac)
+                await self.broadcast("toast", {"message": "Bluetooth: подключено" if ok else
+                                               "Bluetooth: не удалось подключить — устройство в режиме сопряжения?"})
+            elif method == "bt.disconnect":
+                await devices.bt_disconnect(mac)
+            elif method == "bt.forget":
+                await devices.bt_forget(mac)
+            elif method == "bt.power":
+                await devices.bt_power(on)
+        except Exception:
+            log.exception("Bluetooth: ошибка %s", method)
+        finally:
+            if method == "bt.scan":
+                self._bt_scanning = False
+        await self.broadcast("devices", await self.devices_state())
 
     # ---------- HDMI-CEC ----------
     def _tv_volume(self) -> bool:
@@ -445,6 +481,24 @@ class Manager:
                 "audio": await audio.get_volume(),
                 "network": await self.network_status(),
             }
+        if method == "devices.get":
+            return await self.devices_state()
+        if method == "audio.output":
+            try:
+                await devices.set_output(params.get("id"))
+            except ValueError as exc:
+                raise protocol.ProtocolError("bad_params", str(exc)) from None
+            await self.broadcast("devices", await self.devices_state())
+            return {"ok": True}
+        if method in ("bt.scan", "bt.connect", "bt.disconnect", "bt.forget", "bt.power"):
+            mac = params.get("mac")
+            if method != "bt.scan" and method != "bt.power":
+                try:
+                    devices._mac(mac)
+                except ValueError as exc:
+                    raise protocol.ProtocolError("bad_params", str(exc)) from None
+            asyncio.create_task(self._bt_action(method, mac, bool(params.get("on", True))))
+            return {"ok": True}
         if method == "volume.change":
             delta = params.get("delta", self.config.get("audio.volume_step", 5))
             if not isinstance(delta, int) or abs(delta) > 50:

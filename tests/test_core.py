@@ -939,3 +939,40 @@ def test_cec_tv_on_callback():
         assert on == [1]
 
     asyncio.run(scenario())
+
+
+def test_devices_parse_outputs_and_bluez():
+    from home_tv.manager import devices
+
+    dump = [
+        {"type": "PipeWire:Interface:Metadata", "props": {"metadata.name": "default"},
+         "metadata": [{"key": "default.audio.sink", "value": {"name": "bluez_output.AA_BB.1"}}]},
+        {"type": "PipeWire:Interface:Node", "id": 52, "info": {"props": {
+            "media.class": "Audio/Sink", "node.name": "alsa_output.pci.hdmi-stereo",
+            "node.description": "Built-in Audio Digital Stereo (HDMI)"}}},
+        {"type": "PipeWire:Interface:Node", "id": 80, "info": {"props": {
+            "media.class": "Audio/Sink", "node.name": "bluez_output.AA_BB.1", "device.api": "bluez5",
+            "node.description": "WH-1000XM4", "api.bluez5.address": "AA:BB:CC:DD:EE:FF"}}},
+        {"type": "PipeWire:Interface:Node", "id": 90, "info": {"props": {"media.class": "Stream/Output/Audio"}}},
+    ]
+    outs = devices.parse_outputs(dump)
+    assert [(o["id"], o["kind"], o["default"]) for o in outs] == [(80, "bluetooth", True), (52, "hdmi", False)]
+    assert outs[1]["title"] == "Телевизор (HDMI)"
+
+    def b(v, t="s"):
+        return {"type": t, "data": v}
+    objs = {
+        "/org/bluez/hci0": {"org.bluez.Adapter1": {"Powered": b(True, "b"), "Discovering": b(False, "b")}},
+        "/org/bluez/hci0/dev_1": {"org.bluez.Device1": {"Address": b("AA:BB:CC:DD:EE:FF"), "Name": b("WH-1000XM4"),
+                                                         "Icon": b("audio-headset"), "Paired": b(True, "b"),
+                                                         "Connected": b(True, "b")}},
+        "/org/bluez/hci0/dev_2": {"org.bluez.Device1": {"Address": b("11:22:33:44:55:66"), "Name": b("11-22-33-44-55-66"),
+                                                         "Paired": b(False, "b"), "Connected": b(False, "b")}},
+        "/org/bluez/hci0/dev_3": {"org.bluez.Device1": {"Address": b("22:22:33:44:55:66"), "Name": b("Xbox Controller"),
+                                                         "Paired": b(False, "b"), "Connected": b(False, "b"),
+                                                         "RSSI": b(-60, "n")}},
+    }
+    st = devices.parse_bluez(objs)
+    assert st["adapter"]["powered"] and [d["name"] for d in st["devices"]] == ["WH-1000XM4", "Xbox Controller"]
+    with pytest.raises(ValueError):
+        devices._mac("aa:bb; rm -rf /")

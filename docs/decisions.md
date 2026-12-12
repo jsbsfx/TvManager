@@ -338,3 +338,14 @@
   Системный override: --socket=x11 --nosocket=wayland. Заодно в Kodi выключен его CEC
   (адаптер держит система), приложениям — лимит открытых файлов до максимума.
 
+## 2026-12-12: аудиовыход, Bluetooth, геймпады
+
+- Настройки: «Аудиовыход» (wpctl set-default, стрелки/OK) и «Bluetooth» (панель: поиск,
+  OK — подключить/отключить, ← — забыть). Состояние BlueZ — busctl GetManagedObjects;
+  действия — bluetoothctl с агентом NoInputNoOutput (наушники/геймпады без PIN).
+  Подключили наушники — звук сразу на них. Безымянные BLE-маячки не показываются.
+- PipeWire без libspa-0.2-bluetooth Bluetooth-звук не видит — пакет добавлен.
+- Геймпады для Steam Link — steam-devices (udev-правила доступа), у Flatpak Steam Link
+  devices=all.
+- Зелёная точка «открыто» на плитке убрана (значок звука остался).
+

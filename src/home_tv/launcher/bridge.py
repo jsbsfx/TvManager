@@ -24,6 +24,7 @@ class Bridge(QObject):
     pairingShow = Signal("QVariantMap")
     pairingHide = Signal()
     menuKey = Signal()
+    devicesChanged = Signal()
 
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
@@ -31,6 +32,7 @@ class Bridge(QObject):
         self._ui: dict = {}
         self._status: dict = {}
         self._weather: dict = {}
+        self._devices: dict = {}
         self._connected = False
         self._first_status = True  # после (пере)запуска лаунчера вернуть фокус открытому приложению
         self._buf = b""
@@ -62,6 +64,10 @@ class Bridge(QObject):
     @Property("QVariantMap", notify=weatherChanged)
     def weather(self):
         return self._weather
+
+    @Property("QVariantMap", notify=devicesChanged)
+    def devices(self):
+        return self._devices
 
     @Property(bool, notify=connectedChanged)
     def connected(self):
@@ -134,6 +140,9 @@ class Bridge(QObject):
                 # новое окно лаунчера встало поверх приложения — отдаём экран обратно
                 self._send("app.launch", {"id": fg})
             self._first_status = False
+        elif method == "devices.get":
+            self._devices = result or {}
+            self.devicesChanged.emit()
         elif method == "weather.get":
             self._weather = result or {}
             self.weatherChanged.emit()
@@ -163,6 +172,9 @@ class Bridge(QObject):
             self._status = dict(self._status, audio=data)
             self.statusChanged.emit()
             self.audioEvent.emit()
+        elif name == "devices":
+            self._devices = data
+            self.devicesChanged.emit()
         elif name == "weather":
             self._weather = data
             self.weatherChanged.emit()
@@ -222,6 +234,20 @@ class Bridge(QObject):
     @Slot()
     def webRemote(self):
         self._send("webremote.show")
+
+    @Slot()
+    def devicesRefresh(self):
+        self._send("devices.get")
+
+    @Slot(int)
+    def audioOutput(self, node_id: int):
+        self._send("audio.output", {"id": node_id})
+
+    @Slot(str, str)
+    def bluetooth(self, action: str, mac: str):
+        """action: scan | connect | disconnect | forget"""
+        if action in ("scan", "connect", "disconnect", "forget"):
+            self._send("bt." + action, {"mac": mac} if mac else {})
 
     @Slot()
     def refresh(self):

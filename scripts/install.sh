@@ -32,8 +32,8 @@ PKGS=(
   locales git curl ca-certificates rsync
   xserver-xorg-core xserver-xorg-input-libinput xinit x11-xserver-utils x11-utils xdotool wmctrl openbox unclutter-xfixes dbus-x11
   intel-media-va-driver-non-free vainfo mesa-va-drivers mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools intel-gpu-tools
-  pipewire pipewire-pulse pipewire-alsa wireplumber alsa-utils rtkit libglib2.0-bin
-  edid-decode libinput-tools evtest v4l-utils cec-utils inputattach bluez
+  pipewire pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth alsa-utils rtkit libglib2.0-bin
+  edid-decode libinput-tools evtest v4l-utils cec-utils inputattach bluez steam-devices
   fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
   python3-venv flatpak mpv scrot avahi-utils
   python3-fastapi python3-uvicorn python3-websockets python3-qrcode python3-cryptography

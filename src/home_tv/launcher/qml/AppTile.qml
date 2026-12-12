@@ -122,14 +122,8 @@ Item {
                 GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.0) }
             }
         }
-        // Индикатор состояния
+        // Индикатор: из приложения идёт звук (зелёную точку «открыто» убрали по просьбе)
         readonly property bool isOpen: root.state_ === "background" || root.state_ === "foreground" || root.state_ === "running"
-        Rectangle {
-            visible: parent.isOpen && app.audio !== true
-            width: 12; height: 12; radius: 6
-            color: "#4ade80"
-            anchors { top: parent.top; right: parent.right; margins: 14 }
-        }
         // Из приложения идёт звук — значок динамика вместо точки
         Rectangle {
             id: audioBadge

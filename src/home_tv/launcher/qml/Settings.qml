@@ -10,12 +10,29 @@ FocusScope {
     opacity: 0
     Behavior on opacity { NumberAnimation { duration: theme ? theme.dur : 0 } }
 
-    function open() { resChoice = ""; opacity = 1; keepIndex = 0; list.currentIndex = 0; list.forceActiveFocus() }
+    function open() { resChoice = ""; opacity = 1; keepIndex = 0; list.currentIndex = 0; list.forceActiveFocus(); tv.devicesRefresh() }
     function close() { opacity = 0; closed() }
 
     readonly property var ui: tv.ui
     readonly property var net: tv.status.network || {}
     readonly property var aud: tv.status.audio || {}
+    readonly property var devs: tv.devices || {}
+    readonly property var outs: devs.outputs || []
+    readonly property var bt: devs.bluetooth || ({ adapter: {}, devices: [] })
+    function outputTitle() {
+        for (var i = 0; i < outs.length; i++) if (outs[i]["default"]) return outs[i].title
+        return outs.length ? outs[0].title : "нет выхода"
+    }
+    function btValue() {
+        var c = (bt.devices || []).filter(function (d) { return d.connected })
+        return c.length ? c.map(function (d) { return d.name }).join(", ") : "OK — устройства"
+    }
+    function cycleOutput(dir) {
+        if (outs.length < 2) return
+        var i = 0
+        for (var j = 0; j < outs.length; j++) if (outs[j]["default"]) i = j
+        tv.audioOutput(outs[(i + dir + outs.length) % outs.length].id)
+    }
 
     function cycle(key, values, dir) {
         var i = values.indexOf(ui[key]); if (i < 0) i = 0
@@ -64,6 +81,8 @@ FocusScope {
         { key: "background", title: "Фон", value: label({ aurora: "Цветное сияние", plain: "Однотонный" }, ui.background || "aurora") },
         { key: "tile_labels", title: "Подписи плиток", value: ui.tile_labels === false ? "Скрыты" : (ui.tile_labels === "below" ? "Под плиткой" : "На плитке") },
         { key: "columns", title: "Плиток в ряд", value: ui.columns === 4 ? "4 (крупнее)" : "5" },
+        { key: "audio_output", title: "Аудиовыход", value: outputTitle() },
+        { key: "bluetooth", title: "Bluetooth", value: btValue() },
         { key: "volume", title: "Громкость", value: aud.available ? (aud.muted ? "Без звука" : aud.volume + "%") : "нет выхода" },
         { key: "reorder", title: "Порядок плиток", value: "OK — переместить выбранную" },
         { key: "webremote", title: "Веб-пульт с телефона", value: "OK — показать код и QR" },
@@ -108,6 +127,7 @@ FocusScope {
         else if (k === "tile_labels") tv.setUi("tile_labels", ui.tile_labels === false ? true : (ui.tile_labels === "below" ? false : "below"))  // на плитке → под → скрыты
         else if (k === "columns") tv.setUi("columns", ui.columns === 4 ? 5 : 4)
         else if (k === "volume") tv.volumeChange(dir * 5)
+        else if (k === "audio_output") cycleOutput(dir)
         else if (k === "autoclose_min") {
             var cur = ui.autoclose_min === undefined ? 30 : ui.autoclose_min
             var i = autocloseSteps.indexOf(cur); if (i < 0) i = 4
@@ -189,11 +209,81 @@ FocusScope {
                     tv.stopAll()
                 }
                 else if (k === "volume") tv.volumeMute()
+                else if (k === "audio_output") root.cycleOutput(1)
+                else if (k === "bluetooth") btPanel.open()
                 else if (k === "resolution") {
                     if (root.resChoice && root.resChoice !== root.resCurrent()) tv.setResolution(root.resChoice)
                     else root.change(1)
                 }
                 else root.change(1)
+            }
+        }
+    }
+
+    // ---------- Bluetooth: список устройств ----------
+    FocusScope {
+        id: btPanel
+        anchors.fill: parent
+        visible: opacity > 0
+        opacity: 0
+        Behavior on opacity { NumberAnimation { duration: theme ? theme.dur : 0 } }
+        function open() { opacity = 1; btList.currentIndex = 0; btList.forceActiveFocus(); tv.devicesRefresh() }
+        function close() { opacity = 0; list.forceActiveFocus() }
+        readonly property var items: [{ action: "scan" }].concat(root.bt.devices || [])
+        function iconText(icon) {
+            if (/audio-head/.test(icon)) return "🎧"
+            if (/audio/.test(icon)) return "🔊"
+            if (/gaming/.test(icon)) return "🎮"
+            if (/keyboard/.test(icon)) return "⌨"
+            if (/mouse/.test(icon)) return "🖱"
+            if (/phone/.test(icon)) return "📱"
+            return "•"
+        }
+        Timer { interval: 3000; repeat: true; running: btPanel.visible; onTriggered: tv.devicesRefresh() }
+
+        Rectangle {
+            anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+            width: 860
+            color: theme.panel
+            Text { id: btHeader; x: 64; y: 72; text: "Bluetooth"; color: theme.text; font.pixelSize: 56; font.weight: Font.Bold }
+            Text { anchors { left: btHeader.left; top: btHeader.bottom; topMargin: 8 }
+                   text: "OK — подключить / отключить · ← — забыть устройство · Назад — выйти"
+                   color: theme.sub; font.pixelSize: 22 }
+            ListView {
+                id: btList
+                anchors { top: btHeader.bottom; topMargin: 64; left: parent.left; right: parent.right; bottom: parent.bottom
+                          leftMargin: 48; rightMargin: 48; bottomMargin: 48 }
+                model: btPanel.items
+                spacing: 10
+                clip: true
+                delegate: Rectangle {
+                    readonly property bool hl: ListView.isCurrentItem
+                    readonly property bool isScan: modelData.action === "scan"
+                    width: btList.width; height: 84; radius: 18
+                    color: hl ? (theme.dark ? "#f5f5f7" : "#1d1d1f") : "transparent"
+                    Text { id: btTitle; anchors { left: parent.left; leftMargin: 28; verticalCenter: parent.verticalCenter }
+                           font.pixelSize: 30; color: parent.hl ? (theme.dark ? "#111" : "#fff") : theme.text
+                           text: parent.isScan ? (root.bt.scanning ? "Поиск устройств…" : "Найти устройства")
+                                               : btPanel.iconText(modelData.icon) + "  " + modelData.name }
+                    Text { anchors { right: parent.right; rightMargin: 28; verticalCenter: parent.verticalCenter }
+                           font.pixelSize: 24; color: parent.hl ? (theme.dark ? "#333" : "#ddd") : theme.sub
+                           text: parent.isScan ? "" : (modelData.connected ? "подключено" : (modelData.paired ? "сопряжено" : "")) }
+                }
+                Keys.onReturnPressed: activate()
+                Keys.onEnterPressed: activate()
+                Keys.onLeftPressed: {
+                    var d = btPanel.items[currentIndex]
+                    if (d && d.mac && d.paired) tv.bluetooth("forget", d.mac)
+                }
+                Keys.onEscapePressed: btPanel.close()
+                Keys.onBackPressed: btPanel.close()
+                Keys.onMenuPressed: btPanel.close()
+                function activate() {
+                    var d = btPanel.items[currentIndex]
+                    if (!d) return
+                    if (d.action === "scan") tv.bluetooth("scan", "")
+                    else tv.bluetooth(d.connected ? "disconnect" : "connect", d.mac)
+                }
             }
         }
     }
