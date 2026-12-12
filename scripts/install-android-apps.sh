@@ -37,5 +37,8 @@ fi
 # язык Android = язык системы (ru_RU.UTF-8 → ru-RU); применяется при следующем запуске Android
 HOST_LANG=$(localectl status 2>/dev/null | sed -n 's/.*LANG=\([a-z]*\)_\([A-Z]*\).*/\1-\2/p' | head -1)
 [ -z "$HOST_LANG" ] || sudo waydroid shell -- setprop persist.sys.locale "$HOST_LANG"
+# громкость музыки Android — максимум (0 дБ): общую громкость задаёт пульт на стороне системы;
+# по умолчанию 5/15 = −33 дБ — на тихом телевизоре Android-приложения почти не слышно
+sudo waydroid shell -- cmd media_session volume --stream 3 --set 15 >/dev/null
 # 24-часовой формат времени
 sudo waydroid shell -- settings put system time_12_24 24
