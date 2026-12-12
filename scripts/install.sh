@@ -101,6 +101,13 @@ if [ "$(timedatectl show -p Timezone --value 2>/dev/null)" != "$TZ_NAME" ]; then
   sudo timedatectl set-timezone "$TZ_NAME" && log "часовой пояс: $TZ_NAME"
 fi
 
+# время: после сброса часов платы (RTC) chrony не мог проверить сертификат NTS с неверной
+# датой — не было ни времени, ни HTTPS. nocerttimecheck — первая проверка без сверки срока
+if [ -d /etc/chrony/conf.d ]; then
+  install_file "$REPO/deploy/chrony/home-tv-nts.conf" /etc/chrony/conf.d/home-tv-nts.conf 0644
+  sudo systemctl try-restart chrony
+fi
+
 log "Автологин tty1 → Xorg → Openbox"
 tmp=$(mktemp)
 printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin %s --noclear %%I $TERM\n' "$TV_USER" > "$tmp"
