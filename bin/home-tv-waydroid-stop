@@ -16,7 +16,15 @@ frozen() {  # контейнер заморожен? (cgroup v2 контейне
     done
     return 1
 }
-thaw() { frozen && waydroid container unfreeze >/dev/null 2>&1; }
+# После сна звуковой сервер хоста уже отключил Android (он не отвечал), а звуковой HAL
+# Android сам не переподключается — без звука до перезапуска. Перезапускаем HAL (init
+# поднимает его заново, audioserver — следом), приложения пересоздают свой вывод.
+thaw() {
+    frozen || return 0
+    waydroid container unfreeze >/dev/null 2>&1
+    sh_ sh -c 'kill $(pidof android.hardware.audio.service)' >/dev/null
+    logger -t home-tv-waydroid-stop -- "Android проснулся, звук переподключён"
+}
 ALL=""
 # разбираем, пока каталог не опустеет: заявки могут дописываться, пока идёт разбор
 n=0
@@ -31,7 +39,7 @@ while [ "$n" -lt 20 ]; do
         pkg=$(basename "$f")
         rm -f -- "$f"
         case "$pkg" in
-            _0thaw) thaw; logger -t home-tv-waydroid-stop -- "Android проснулся"; continue ;;
+            _0thaw) thaw; continue ;;
             _freeze) [ -e "$Q/_0thaw" ] && continue
                      frozen || waydroid container freeze >/dev/null 2>&1
                      logger -t home-tv-waydroid-stop -- "Android: сон"; continue ;;
