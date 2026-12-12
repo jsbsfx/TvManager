@@ -271,6 +271,11 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
   # Kodi: «Назад» пульта — на уровень вверх в меню, остановка при просмотре
   install_file "$REPO/deploy/kodi/home-tv.xml" \
     "$TV_HOME/.var/app/tv.kodi.Kodi/data/userdata/keymaps/home-tv.xml" 0644 "$TV_USER"
+  # Всегда X11: у этих приложений X11 — «запасной» (fallback-x11), и как только окно Android
+  # (cage) создаёт Wayland-сокет, Flatpak перестаёт давать им X11 — Kodi уходил в GBM без окна
+  for app in tv.kodi.Kodi rocks.shy.VacuumTube org.libretro.RetroArch com.valvesoftware.SteamLink; do
+    sudo flatpak override --socket=x11 --nosocket=wayland "$app"
+  done
   # CEC в Kodi выключен: адаптер держит система (драйвер ядра), пульт ТВ — обычные клавиши
   install_file "$REPO/deploy/kodi/usb_2548_1002_CEC_Adapter.xml" \
     "$TV_HOME/.var/app/tv.kodi.Kodi/data/userdata/peripheral_data/usb_2548_1002_CEC_Adapter.xml" 0644 "$TV_USER"
