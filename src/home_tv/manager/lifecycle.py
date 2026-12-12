@@ -548,6 +548,32 @@ class Lifecycle:
         log.info("Android не используется %.0f мин — выключаю", idle / 60)
         return await self.stop_android(show_launcher=False)
 
+    # ---------- полноэкранное окно приложения на экране ----------
+    async def keep_fullscreen(self) -> None:
+        """Приложение на экране само вышло из полноэкранного режима или открыло новое окно
+        (Steam Link при старте трансляции — окно в углу, видео не поверх): вернуть окно
+        на весь экран и вперёд. Окна других программ (лаунчер) не трогаем."""
+        rt = self.runtimes.get(self.foreground or "")
+        if (rt is None or rt.state != State.FOREGROUND or rt.shared_window or rt.lock.locked()
+                or not rt.manifest.window.get("fullscreen", True) or not rt.manifest.window.get("wm_class")):
+            return
+        active = await windows.active_window_id()
+        mine = windows.match(await windows.list_windows(), rt.manifest.window["wm_class"],
+                             rt.manifest.window.get("title"))
+        ids = {int(w.wid, 16) for w in mine}
+        if not ids:
+            return
+        if active is not None and int(active, 16) in ids and int(active, 16) != int(rt.window_id or "0", 16):
+            rt.window_id = active    # приложение открыло новое окно — следим за ним
+        if not rt.window_id or int(rt.window_id, 16) not in ids:
+            rt.window_id = mine[-1].wid
+        if await windows.is_fullscreen(rt.window_id) is False:
+            log.info("%s: окно вышло из полноэкранного режима — возвращаю", rt.manifest.id)
+            await windows.fullscreen(rt.window_id)
+            await windows.activate(rt.window_id)
+        elif active is None:
+            await windows.activate(rt.window_id)   # фокус потерян — вернуть приложению
+
     # ---------- сон в фоне (заморозка) ----------
     def _freezable(self, rt: AppRuntime) -> bool:
         m = rt.manifest
@@ -736,6 +762,10 @@ class Lifecycle:
                 await self.freeze_idle()
             except Exception:
                 log.exception("ошибка перевода приложений в сон")
+            try:
+                await self.keep_fullscreen()
+            except Exception:
+                log.exception("ошибка проверки полноэкранного окна")
             try:
                 await self.update_audio()
             except Exception:

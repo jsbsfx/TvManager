@@ -86,3 +86,11 @@ async def active_window_id() -> str | None:
     if code != 0 or not out.strip():
         return None
     return f"0x{int(out.strip()):08x}"
+
+
+async def is_fullscreen(wid: str) -> bool | None:
+    """Окно в полноэкранном режиме (EWMH)? None — окна нет/не удалось узнать."""
+    code, out = await run(["xprop", "-id", wid, "_NET_WM_STATE"])
+    if code != 0:
+        return None
+    return "_NET_WM_STATE_FULLSCREEN" in out

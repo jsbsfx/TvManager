@@ -25,5 +25,8 @@
     <!-- окно cage (Android/Waydroid) до установки заголовка — сразу во весь экран,
          без промежуточного маленького окна -->
     <application title="wlroots - *"><fullscreen>yes</fullscreen><focus>yes</focus></application>
+    <!-- Steam Link: при старте трансляции окно уходило в угол и видео не поверх —
+         любое его окно во весь экран и с фокусом -->
+    <application name="steamlink"><fullscreen>yes</fullscreen><focus>yes</focus></application>
   </applications>
 </openbox_config>

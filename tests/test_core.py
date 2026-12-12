@@ -976,3 +976,47 @@ def test_devices_parse_outputs_and_bluez():
     assert st["adapter"]["powered"] and [d["name"] for d in st["devices"]] == ["WH-1000XM4", "Xbox Controller"]
     with pytest.raises(ValueError):
         devices._mac("aa:bb; rm -rf /")
+
+
+def test_keep_fullscreen(tmp_path, monkeypatch):
+    from home_tv.manager import windows
+    from home_tv.manager.lifecycle import Lifecycle, State
+
+    async def emit(*_a):
+        pass
+
+    calls = []
+    state = {"active": "0x00000020", "fs": {"0x00000010": True, "0x00000020": False}}
+
+    async def list_windows():
+        return [windows.Window("0x00000010", 1, "steamlink.com.valvesoftware.SteamLink", "Big Picture"),
+                windows.Window("0x00000020", 1, "steamlink.com.valvesoftware.SteamLink", "Streaming"),
+                windows.Window("0x00000030", 2, "main.py.home-tv-launcher", "Home TV")]
+
+    async def active():
+        return state["active"]
+
+    async def is_fs(wid):
+        return state["fs"].get(wid)
+
+    async def fullscreen(wid):
+        calls.append(("fs", wid))
+
+    async def activate(wid):
+        calls.append(("act", wid))
+    monkeypatch.setattr(windows, "list_windows", list_windows)
+    monkeypatch.setattr(windows, "active_window_id", active)
+    monkeypatch.setattr(windows, "is_fullscreen", is_fs)
+    monkeypatch.setattr(windows, "fullscreen", fullscreen)
+    monkeypatch.setattr(windows, "activate", activate)
+    lc = Lifecycle(emit)
+    rt = lc.runtime(parse_manifest(good("steamlink", window={"wm_class": "[Ss]team[Ll]ink|steamlink"}), tmp_path / "steamlink"))
+    rt.state, rt.window_id, lc.foreground = State.FOREGROUND, "0x00000010", "steamlink"
+    asyncio.run(lc.keep_fullscreen())
+    # новое окно трансляции не на весь экран — следим за ним и разворачиваем
+    assert rt.window_id == "0x00000020" and calls == [("fs", "0x00000020"), ("act", "0x00000020")]
+    calls.clear()
+    state["active"] = "0x00000030"           # на экране лаунчер (меню) — не трогаем
+    state["fs"]["0x00000020"] = True
+    asyncio.run(lc.keep_fullscreen())
+    assert calls == []
