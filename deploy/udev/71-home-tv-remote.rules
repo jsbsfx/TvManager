@@ -5,3 +5,5 @@ SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="ITE8708 CIR transceiver", TA
 
 # пульт будит приставку из сна (USB-приёмник 123 COM Smart Control)
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1915", ATTR{idProduct}=="1001", TEST=="power/wakeup", ATTR{power/wakeup}="enabled"
+# …и корневой USB 2.0-контроллер, через который он подключён (иначе пробуждение не доходит)
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1d6b", ATTR{idProduct}=="0002", TEST=="power/wakeup", ATTR{power/wakeup}="enabled"

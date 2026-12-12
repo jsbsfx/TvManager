@@ -151,6 +151,7 @@ install_file "$REPO/deploy/udev/71-home-tv-remote.rules" /etc/udev/rules.d/71-ho
 install_file "$REPO/deploy/udev/72-home-tv-cec.rules" /etc/udev/rules.d/72-home-tv-cec.rules 0644
 install_file "$REPO/deploy/systemd/system/home-tv-cec-attach.service" /etc/systemd/system/home-tv-cec-attach.service 0644
 install_file "$REPO/deploy/hwdb/70-home-tv-cec.hwdb" /etc/udev/hwdb.d/70-home-tv-cec.hwdb 0644
+install_file "$REPO/deploy/modprobe/home-tv-pulse8-cec.conf" /etc/modprobe.d/home-tv-pulse8-cec.conf 0644
 sudo systemd-hwdb update
 sudo udevadm control --reload
 
