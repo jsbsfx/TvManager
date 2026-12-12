@@ -2,12 +2,21 @@
 # Home TV: закрыть Android-приложения по заявкам плиток (root, home-tv-waydroid-stop.path).
 #   home-tv-waydroid-stop <каталог заявок>
 # Заявка — пустой файл с именем пакета в каталоге пользователя tv; «_home» — перерисовать
-# домашний экран Android (полный интерфейс Waydroid). Берутся только имена,
+# домашний экран Android (полный интерфейс Waydroid); «_freeze» / «_0thaw» — сон Android в
+# фоне и пробуждение (waydroid container freeze/unfreeze). Берутся только имена,
 # которые выглядят как пакет и есть среди установленных сторонних приложений.
 set -u
 Q="${1:?каталог заявок}"
 [ -d "$Q" ] && [ ! -L "$Q" ] || exit 0
 sh_() { waydroid shell -- "$@" 2>/dev/null; }
+frozen() {  # контейнер заморожен? (cgroup v2 контейнера LXC)
+    for e in /sys/fs/cgroup/lxc.payload.waydroid*/cgroup.events \
+             /sys/fs/cgroup/*/lxc.payload.waydroid*/cgroup.events; do
+        [ -f "$e" ] && grep -qx "frozen 1" "$e" && return 0
+    done
+    return 1
+}
+thaw() { frozen && waydroid container unfreeze >/dev/null 2>&1; }
 ALL=""
 # разбираем, пока каталог не опустеет: заявки могут дописываться, пока идёт разбор
 n=0
@@ -15,10 +24,19 @@ while [ "$n" -lt 20 ]; do
     n=$((n + 1))
     set -- "$Q"/*
     [ -e "$1" ] || [ -L "$1" ] || break
+    # пробуждение важнее сна: обе заявки сразу — только проснуться
+    [ -e "$Q/_0thaw" ] && rm -f -- "$Q/_freeze"
     for f in "$@"; do
         [ -e "$f" ] || [ -L "$f" ] || continue
         pkg=$(basename "$f")
         rm -f -- "$f"
+        case "$pkg" in
+            _0thaw) thaw; logger -t home-tv-waydroid-stop -- "Android проснулся"; continue ;;
+            _freeze) [ -e "$Q/_0thaw" ] && continue
+                     frozen || waydroid container freeze >/dev/null 2>&1
+                     logger -t home-tv-waydroid-stop -- "Android: сон"; continue ;;
+        esac
+        thaw   # остальное (домашний экран, force-stop) — в работающем Android
         if [ "$pkg" = "_home" ]; then
             # домашний экран Android: полный интерфейс Waydroid и перерисовка кадра
             # (без шторки, которой перерисовывает `waydroid show-full-ui`)

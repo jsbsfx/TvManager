@@ -13,10 +13,11 @@ import signal
 import time
 from dataclasses import dataclass, field
 from enum import Enum
+from pathlib import Path
 from typing import Awaitable, Callable
 
 from ..manifest import Manifest
-from . import audio, windows
+from . import audio, freeze, windows
 from .adapters import get_adapter
 from .proc import run
 from .proc import descendants, flatpak_app_id, flatpak_pids, pid_alive, pid_owned, pids_by_cmdline
@@ -52,6 +53,8 @@ class AppRuntime:
     last_playback: str = ""  # статус MPRIS при прошлом опросе в фоне
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     known_pids: set[int] = field(default_factory=set)
+    frozen: bool = False  # «сон в фоне»: cgroup приложения заморожена
+    no_sleep: bool = False  # морозить нечего (нет отдельной cgroup) — до перезапуска приложения
 
     @property
     def shared_window(self) -> bool:
@@ -102,6 +105,10 @@ class Lifecycle:
         self.launcher_title = launcher_title
         self.unload_after_s = unload_after_s  # 0 — не выгружать
         self.android_off_after_s = 0.0  # Android не используется дольше — выключить целиком (0 — нет)
+        self.freeze_after_s = 0.0  # «сон»: заморозить приложение через столько секунд в фоне (0 — нет)
+        self.android_frozen = False
+        # очередь заявок root-службе home-tv-waydroid-stop (тот же каталог, что у плиток Android)
+        self.android_queue = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "home-tv" / "android-stop"
         self.keep_alive = set(keep_alive or [])
         self.wake_on_play_enabled = wake_on_play
         self.max_apps = max_apps  # сколько приложений держать открытыми (0 — без ограничения)
@@ -133,6 +140,7 @@ class Lifecycle:
         if self._shared_open():
             return
         log.info("Android-приложений не осталось — выключаю Android")
+        await self._android_thaw()
         await run(["systemctl", "--user", "stop", ANDROID_SERVICE], timeout=30)
 
     # ---------- запуск ----------
@@ -141,6 +149,7 @@ class Lifecycle:
         if rt.lock.locked():
             return {"status": "already_starting"}
         async with rt.lock:
+            await self.thaw(rt)  # спящее приложение (или Android для новой Android-плитки)
             if rt.state in (State.RUNNING, State.BACKGROUND, State.FOREGROUND) and rt.all_pids():
                 await self.bring_to_front(rt)
                 return {"status": "focused"}
@@ -179,6 +188,7 @@ class Lifecycle:
         rt.proc = proc
         rt.pid = proc.pid
         rt.known_pids = {proc.pid}
+        rt.frozen = rt.no_sleep = False
         rt.started_at = time.monotonic()
         asyncio.create_task(self._watch(rt, proc))
         win = await self._wait_window(rt)
@@ -245,6 +255,7 @@ class Lifecycle:
     # ---------- фокус ----------
     async def bring_to_front(self, rt: AppRuntime, fade: bool = True) -> None:
         fading = fade and self.fader is not None and self.foreground != rt.manifest.id
+        await self.thaw(rt)
         t0 = t1 = time.monotonic()
         try:
             # пауза (может занять секунду) — пока старое окно ещё видно; темно только на смену окна
@@ -304,7 +315,8 @@ class Lifecycle:
                 rt.window_id = win.wid if win else None
             if rt.window_id:
                 paused = await windows.send_key(rt.window_id, rt.manifest.pause_key)
-        if not paused:
+        if not paused and not self._freezable(rt):
+            # уснёт через freeze_after_s и замолчит сам; глушим только тех, кто не засыпает
             n = await audio.mute_streams(rt.all_pids(), True, rt.manifest.media_match)
             rt.muted_by_manager = n > 0
         rt.background_since = time.monotonic()
@@ -348,6 +360,7 @@ class Lifecycle:
     async def stop(self, manifest: Manifest) -> dict:
         rt = self.runtime(manifest)
         rt.user_stopped = True
+        await self.thaw(rt)  # спящее приложение не обработает закрытие окна
         pids = rt.all_pids()
         if rt.shared_window:
             # общее окно не закрываем: SIGUSR2 плитке — она просит root-службу закрыть
@@ -392,6 +405,7 @@ class Lifecycle:
         закрываются, служба общего Android останавливается. show_launcher=False — когда
         Android выключается сам (автозакрытие), а на экране может быть другое приложение."""
         closed = []
+        await self._android_thaw()  # замороженный контейнер не остановится
         for rt in self.runtimes.values():
             if not rt.shared_window or rt.state == State.STOPPED:
                 continue
@@ -474,7 +488,10 @@ class Lifecycle:
     # ---------- выгрузка простаивающих ----------
     async def _is_playing(self, rt: AppRuntime) -> bool:
         """Играет ли приложение в фоне (тогда не выгружаем). Без MPRIS — считаем, что нет:
-        звук такого приложения менеджер и так заглушил при уходе в фон."""
+        звук такого приложения менеджер и так заглушил при уходе в фон. Спящее — не играет
+        (и не опрашиваем: замороженный процесс не ответит по D-Bus)."""
+        if rt.frozen:
+            return False
         try:
             status = await get_adapter(rt.manifest.adapter).status(rt)
         except Exception:
@@ -520,6 +537,90 @@ class Lifecycle:
         log.info("Android не используется %.0f мин — выключаю", idle / 60)
         return await self.stop_android(show_launcher=False)
 
+    # ---------- сон в фоне (заморозка) ----------
+    def _freezable(self, rt: AppRuntime) -> bool:
+        m = rt.manifest
+        return self.freeze_after_s > 0 and m.kind != "service" and m.id not in self.keep_alive
+
+    async def freeze_idle(self, now: float | None = None) -> list[str]:
+        """Приложения в фоне дольше freeze_after_s — в сон (заморозка cgroup). keep_alive
+        (YouTube для трансляций) и службы не засыпают. Android засыпает целиком, когда все
+        его плитки в фоне."""
+        if self.freeze_after_s <= 0:
+            return []
+        now = time.monotonic() if now is None else now
+        slept = []
+        for rt in list(self.runtimes.values()):
+            if (rt.shared_window or rt.frozen or rt.no_sleep or rt.user_stopped or rt.lock.locked()
+                    or rt.state != State.BACKGROUND
+                    or rt.background_since is None or not self._freezable(rt)
+                    or now - rt.background_since < self.freeze_after_s):
+                continue
+            cgs = freeze.app_cgroups(rt.all_pids())
+            if not cgs:
+                # нет отдельной cgroup (не Flatpak) — не морозим; звук глушим, как раньше
+                rt.no_sleep = True
+                log.info("%s: отдельной cgroup нет — без сна, звук заглушён", rt.manifest.id)
+                if not rt.muted_by_manager:
+                    rt.muted_by_manager = await audio.mute_streams(rt.all_pids(), True, rt.manifest.media_match) > 0
+                continue
+            if freeze.set_frozen(cgs, True):
+                rt.frozen = True
+                if rt.muted_by_manager:
+                    await audio.mute_streams(rt.all_pids(), False, rt.manifest.media_match)
+                    rt.muted_by_manager = False
+                log.info("%s: в фоне %.0f с — сон", rt.manifest.id, now - rt.background_since)
+                slept.append(rt.manifest.id)
+        shared = [rt for rt in self.runtimes.values()
+                  if rt.shared_window and rt.state not in (State.STOPPED, State.FAILED)]
+        if (shared and not self.android_frozen
+                and not any(rt.user_stopped or rt.lock.locked() for rt in shared)
+                and all(rt.state == State.BACKGROUND and rt.background_since is not None for rt in shared)
+                and now - max(rt.background_since for rt in shared) >= self.freeze_after_s):
+            self._android_request("_freeze")
+            self.android_frozen = True
+            log.info("Android в фоне — сон")
+            slept.append("android")
+        return slept
+
+    async def thaw(self, rt: AppRuntime) -> None:
+        """Разбудить приложение (перед выводом на экран, закрытием)."""
+        if rt.shared_window:
+            await self._android_thaw()
+            return
+        if not rt.frozen:
+            return
+        freeze.set_frozen(freeze.app_cgroups(rt.all_pids()), False)
+        rt.frozen = False
+        log.info("%s: проснулось", rt.manifest.id)
+
+    def _android_request(self, name: str) -> None:
+        try:
+            self.android_queue.mkdir(parents=True, exist_ok=True)
+            (self.android_queue / name).touch()
+        except OSError as exc:
+            log.warning("заявка %s для Android не записана: %s", name, exc)
+
+    async def _android_thaw(self, wait_s: float = 8.0) -> None:
+        cg = freeze.android_cgroup()
+        if not self.android_frozen and not (cg and freeze.is_frozen(cg)):
+            return
+        try:
+            (self.android_queue / "_freeze").unlink()  # ещё не выполненная заявка на сон
+        except OSError:
+            pass
+        self._android_request("_0thaw")
+        deadline = time.monotonic() + wait_s
+        while time.monotonic() < deadline:
+            cg = freeze.android_cgroup()
+            if cg is None or not freeze.is_frozen(cg):
+                break
+            await asyncio.sleep(0.1)
+        else:
+            log.warning("Android не проснулся за %.0f с", wait_s)
+        self.android_frozen = False
+        log.info("Android проснулся")
+
     # ---------- подхват уже запущенных ----------
     async def adopt_running(self, manifests: list[Manifest]) -> list[str]:
         """После перезапуска менеджера находит окна уже открытых приложений, чтобы
@@ -561,7 +662,7 @@ class Lifecycle:
                     if rt.state in (State.FOREGROUND, State.BACKGROUND, State.RUNNING)}
         streams = await audio.playing_streams() if open_ids else []
         for rt in self.runtimes.values():
-            playing = (rt.manifest.id in open_ids and not rt.muted_by_manager
+            playing = (rt.manifest.id in open_ids and not rt.muted_by_manager and not rt.frozen
                        and any(audio.stream_matches(s, rt.all_pids(), rt.manifest.media_match) for s in streams))
             if playing and rt.manifest.adapter in ("mpris", "kodi"):
                 # Chromium/Electron держат звуковой выход открытым и без воспроизведения (Lampa —
@@ -587,7 +688,8 @@ class Lifecycle:
             return None
         for rt in list(self.runtimes.values()):
             m = rt.manifest
-            if (rt.state != State.BACKGROUND or rt.muted_by_manager or m.adapter not in ("mpris", "kodi")
+            if (rt.state != State.BACKGROUND or rt.muted_by_manager or rt.frozen
+                    or m.adapter not in ("mpris", "kodi")
                     or "pause" not in m.capabilities):
                 continue
             try:
@@ -613,6 +715,10 @@ class Lifecycle:
                 await self.unload_idle()
             except Exception:
                 log.exception("ошибка выгрузки простаивающих приложений")
+            try:
+                await self.freeze_idle()
+            except Exception:
+                log.exception("ошибка перевода приложений в сон")
             try:
                 await self.update_audio()
             except Exception:

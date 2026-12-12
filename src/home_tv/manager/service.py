@@ -16,7 +16,7 @@ from typing import Any
 from .. import __version__, display, protocol
 from ..config import Config
 from ..registry import Registry, is_installed
-from . import audio, inputs, power, windows
+from . import audio, freeze, inputs, power, windows
 from .adapters import get_adapter
 from .airplay_watch import AirPlayWatcher
 from .fade import Fader
@@ -63,6 +63,7 @@ class Manager:
             max_apps=int(config.get("ui.max_apps", 0) or 0),
         )
         self.lifecycle.android_off_after_s = self._android_autoclose_s()
+        self.lifecycle.freeze_after_s = self._freeze_after_s()
         # затемнение при переключении: настройка ui.window_fade, выключено вместе с анимациями
         self.lifecycle.fader = Fader(lambda: self.config.get("ui.window_fade", True) is not False
                                      and self.config.get("ui.animations", "full") != "off")
@@ -246,6 +247,11 @@ class Manager:
         if self.config.get("apps.background_policy", "keep") != "unload":
             return 0.0
         return 60.0 * float(self.config.get("apps.unload_after_min", 0))
+
+    def _freeze_after_s(self) -> float:
+        """Сон приложений в фоне (ui.freeze_after_s, секунды; 0 — выкл.)."""
+        v = self.config.get("ui.freeze_after_s", 10)
+        return float(v) if isinstance(v, int) and not isinstance(v, bool) else 0.0
 
     def _android_autoclose_s(self) -> float:
         """Выключать Android, если он не используется (ui.android_autoclose_min; 0 — нет)."""
@@ -479,6 +485,8 @@ class Manager:
                 self.lifecycle.unload_after_s = self._autoclose_s()
             if params.get("key") == "android_autoclose_min":
                 self.lifecycle.android_off_after_s = self._android_autoclose_s()
+            if params.get("key") == "freeze_after_s":
+                self.lifecycle.freeze_after_s = self._freeze_after_s()
             if params.get("key") == "keep_alive":
                 self.lifecycle.keep_alive = set(self._keep_alive())
             if params.get("key") == "max_apps":
@@ -569,6 +577,17 @@ class Manager:
             await self.lifecycle.fader.restore()
         except Exception:
             log.exception("не удалось восстановить яркость")
+        try:
+            # сон в фоне: прошлый запуск менеджера мог оставить приложения/Android замороженными
+            n = freeze.thaw_all_apps(os.getuid())
+            if n:
+                log.info("разбужено приложений после перезапуска: %d", n)
+            cg = freeze.android_cgroup()
+            if cg and freeze.is_frozen(cg):
+                self.lifecycle.android_frozen = True
+                await self.lifecycle._android_thaw()
+        except Exception:
+            log.exception("не удалось разбудить приложения")
         try:
             await self.lifecycle.adopt_running(list(self.registry.apps.values()))
         except Exception:

@@ -28,6 +28,9 @@ FocusScope {
         if (v === 0) return "нет"
         return v < 60 ? "через " + v + " мин" : "через " + (v / 60) + " ч"
     }
+    readonly property var freezeSteps: [0, 5, 10, 30, 60]
+    function freezeValue() { return ui.freeze_after_s === undefined || ui.freeze_after_s === null ? 10 : ui.freeze_after_s }
+    function freezeLabel() { var v = freezeValue(); return v === 0 ? "выкл" : "через " + v + " с" }
     // «Открытых приложений»: 1…10, затем «без ограничений» (0)
     readonly property var maxAppsSteps: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0]
     function maxAppsValue() { return ui.max_apps === undefined || ui.max_apps === null ? 3 : ui.max_apps }
@@ -67,6 +70,7 @@ FocusScope {
         { key: "network", title: "Сеть", value: (net.addresses || []).map(function (a) { return a.iface + " " + a.ip }).join(", ") || "нет подключения" },
         { key: "hostname", title: "Имя устройства", value: net.hostname || "" },
         { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
+        { key: "freeze_after_s", title: "Сон приложений в фоне", value: freezeLabel() },
         { key: "android_autoclose_min", title: "Автозакрытие Android", value: autocloseLabel(ui.android_autoclose_min === undefined ? 10 : ui.android_autoclose_min) },
         { key: "keep_alive", title: "YouTube для трансляций", value: ui.keep_alive === false ? "закрывать как все" : "не закрывать" },
         { key: "max_apps", title: "Открытых приложений", value: maxAppsLabel(ui.max_apps) }
@@ -104,6 +108,10 @@ FocusScope {
             var cur = ui.autoclose_min === undefined ? 30 : ui.autoclose_min
             var i = autocloseSteps.indexOf(cur); if (i < 0) i = 4
             tv.setUi("autoclose_min", autocloseSteps[Math.max(0, Math.min(autocloseSteps.length - 1, i + dir))])
+        }
+        else if (k === "freeze_after_s") {
+            var fi = freezeSteps.indexOf(freezeValue()); if (fi < 0) fi = 2
+            tv.setUi("freeze_after_s", freezeSteps[Math.max(0, Math.min(freezeSteps.length - 1, fi + dir))])
         }
         else if (k === "android_autoclose_min") {
             var ac = ui.android_autoclose_min === undefined ? 10 : ui.android_autoclose_min

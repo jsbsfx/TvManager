@@ -799,3 +799,64 @@ def test_android_idle_off(tmp_path):
     assert asyncio.run(lc.unload_idle(now=800.0)) == []          # Android на экране
     lc.runtimes["vk"].state = State.BACKGROUND
     assert asyncio.run(lc.unload_idle(now=800.0)) == ["android"] and calls == [False]
+
+
+def test_freeze_app_cgroups(tmp_path):
+    from home_tv.manager import freeze
+
+    proc, root = tmp_path / "proc", tmp_path / "cg"
+    app = "/user.slice/user-1001.slice/user@1001.service/app.slice/app-flatpak-tv.plex.PlexHTPC-1.scope"
+    mgr = "/user.slice/user-1001.slice/user@1001.service/app.slice/home-tv-manager.service"
+    for pid, cg in ((10, app), (11, app), (20, mgr)):
+        (proc / str(pid)).mkdir(parents=True)
+        (proc / str(pid) / "cgroup").write_text(f"0::{cg}\n")
+    for cg, members in ((app, "10\n11\n"), (mgr, "20\n")):
+        d = root / cg.lstrip("/")
+        d.mkdir(parents=True)
+        (d / "cgroup.procs").write_text(members)
+        (d / "cgroup.freeze").write_text("0\n")
+    # только отдельный Flatpak-scope; cgroup менеджера — никогда
+    assert freeze.app_cgroups({10, 11, 20}, root, proc) == [root / app.lstrip("/")]
+    # в scope есть чужой процесс — не морозим
+    assert freeze.app_cgroups({10}, root, proc) == []
+    cgs = freeze.app_cgroups({10, 11}, root, proc)
+    assert freeze.set_frozen(cgs, True) == 1 and (cgs[0] / "cgroup.freeze").read_text() == "1"
+    assert freeze.thaw_all_apps(1001, root) == 1 and (cgs[0] / "cgroup.freeze").read_text() == "0"
+
+
+def test_freeze_idle_and_thaw(tmp_path, monkeypatch):
+    from home_tv.manager import freeze
+    from home_tv.manager.lifecycle import Lifecycle, State
+
+    async def emit(*_a):
+        pass
+
+    frozen = {}
+    monkeypatch.setattr(freeze, "app_cgroups", lambda pids: [tmp_path / "cg"] if pids else [])
+    monkeypatch.setattr(freeze, "set_frozen", lambda cgs, f: frozen.update({str(c): f for c in cgs}) or len(cgs))
+    monkeypatch.setattr(freeze, "android_cgroup", lambda: None)
+    lc = Lifecycle(emit, keep_alive=["youtube"])
+    lc.android_queue = tmp_path / "q"
+    for app_id in ("plex", "youtube"):
+        rt = lc.runtime(parse_manifest(good(app_id), tmp_path / app_id))
+        rt.state, rt.background_since, rt.known_pids = State.BACKGROUND, 0.0, {1}
+    rt.all_pids = lambda: {1}
+    lc.runtimes["plex"].all_pids = lambda: {1}
+    android = lc.runtime(parse_manifest(good("android", window={"wm_class": "^N/A$", "shared": True}),
+                                        tmp_path / "android"))
+    android.state, android.background_since = State.BACKGROUND, 0.0
+    assert asyncio.run(lc.freeze_idle(now=100.0)) == []            # выключено
+    lc.freeze_after_s = 10
+    assert asyncio.run(lc.freeze_idle(now=5.0)) == []              # рано
+    lc.runtimes["plex"].user_stopped = True
+    assert asyncio.run(lc.freeze_idle(now=11.0)) == ["android"]    # закрывается — не усыплять
+    lc.runtimes["plex"].user_stopped, lc.android_frozen = False, False
+    (lc.android_queue / "_freeze").unlink()
+    assert asyncio.run(lc.freeze_idle(now=11.0)) == ["plex", "android"]   # YouTube (keep_alive) не спит
+    assert lc.runtimes["plex"].frozen and (lc.android_queue / "_freeze").exists()
+    assert asyncio.run(lc._is_playing(lc.runtimes["plex"])) is False      # спящий не опрашиваем
+    asyncio.run(lc.thaw(lc.runtimes["plex"]))
+    assert not lc.runtimes["plex"].frozen and frozen[str(tmp_path / "cg")] is False
+    asyncio.run(lc.thaw(android))
+    assert not lc.android_frozen and (lc.android_queue / "_0thaw").exists()
+    assert not (lc.android_queue / "_freeze").exists()            # невыполненная заявка на сон снята

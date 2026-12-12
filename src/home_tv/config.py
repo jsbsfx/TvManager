@@ -56,6 +56,7 @@ def default_path() -> Path:
 
 
 AUTOCLOSE_MIN = (0, 5, 10, 15, 30, 60, 120)  # 0 — не закрывать
+FREEZE_AFTER_S = (0, 5, 10, 30, 60)  # сон приложений в фоне, секунды; 0 — выкл.
 
 
 class Config:
@@ -104,6 +105,7 @@ class Config:
             "columns": lambda v: v in (4, 5) and not isinstance(v, bool),
             "autoclose_min": lambda v: v in AUTOCLOSE_MIN and not isinstance(v, bool),
             "android_autoclose_min": lambda v: v in AUTOCLOSE_MIN and not isinstance(v, bool),
+            "freeze_after_s": lambda v: v in FREEZE_AFTER_S and not isinstance(v, bool),
             "max_apps": lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 10,  # 0 — без ограничений
             "order": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,
             "hidden": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,
