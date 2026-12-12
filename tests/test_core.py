@@ -863,3 +863,60 @@ def test_freeze_idle_and_thaw(tmp_path, monkeypatch):
     asyncio.run(lc.thaw(android))
     assert not lc.android_frozen and (lc.android_queue / "_0thaw").exists()
     assert not (lc.android_queue / "_freeze").exists()            # невыполненная заявка на сон снята
+
+
+def test_cec_edid_phys_addr():
+    from home_tv.manager.cec import edid_phys_addr, pa_str
+
+    cea = bytearray(128)
+    cea[0], cea[1], cea[2] = 0x02, 0x03, 10
+    cea[4:10] = bytes([0x65, 0x03, 0x0C, 0x00, 0x10, 0x00])   # HDMI VSDB, адрес 1.0.0.0
+    assert pa_str(edid_phys_addr(bytes(128) + bytes(cea))) == "1.0.0.0"
+    assert edid_phys_addr(bytes(128)) is None
+
+
+def test_cec_handle_and_tv_standby(monkeypatch):
+    from home_tv.manager import cec as cecmod
+
+    async def scenario():
+        fired, sent = [], []
+
+        async def on_standby():
+            fired.append(1)
+
+        c = cecmod.Cec(on_tv_standby=on_standby)
+        c.pa = 0x1000
+
+        async def fake_send(dest, data, reply=0):
+            sent.append((dest, bytes(data)))
+            return b""
+        c.send = fake_send
+        c._handle(bytes([0x04, cecmod.GIVE_DEVICE_POWER_STATUS]))        # ТВ спрашивает питание
+        c._handle(bytes([0x0F, cecmod.SET_STREAM_PATH, 0x10, 0x00]))      # ТВ переключился на нас
+        c._handle(bytes([0x04, 0x99]))                                    # неизвестное — отказ
+        await asyncio.sleep(0)
+        assert (0, bytes([cecmod.REPORT_POWER_STATUS, 0])) in sent and c.active
+        assert (15, bytes([cecmod.ACTIVE_SOURCE, 0x10, 0x00])) in sent
+        assert (0, bytes([cecmod.FEATURE_ABORT, 0x99, 0])) in sent
+        c._handle(bytes([0x0F, cecmod.ROUTING_CHANGE, 0x10, 0x00, 0x20, 0x00]))
+        assert not c.active                                               # ушли на другой вход
+        c._tv_power(cecmod.POWER_STANDBY)                                 # ещё не видели включённым
+        c._tv_power(cecmod.POWER_STANDBY)
+        await asyncio.sleep(0)
+        assert fired == []
+        c._tv_power(cecmod.POWER_ON)
+        c._tv_power(cecmod.POWER_STANDBY)                                 # один ответ — не повод
+        await asyncio.sleep(0)
+        assert fired == []
+        c._tv_power(cecmod.POWER_STANDBY)
+        await asyncio.sleep(0)
+        assert fired == [1]
+        c._tv_power(cecmod.POWER_ON)
+        c.quiet(60)                                                       # после пробуждения тихо
+        c._tv_power(cecmod.POWER_ON)
+        c._tv_power(cecmod.POWER_STANDBY)
+        c._tv_power(cecmod.POWER_STANDBY)
+        await asyncio.sleep(0)
+        assert fired == [1]
+
+    asyncio.run(scenario())

@@ -1,0 +1,12 @@
+[Unit]
+Description=Home TV: адаптер HDMI-CEC Pulse-Eight → драйвер ядра (/dev/cec0)
+# запускается правилом udev при появлении адаптера; после сна адаптер может
+# переподключиться — служба перезапустится вместе с устройством
+BindsTo=dev-pulse8\x2dcec.device
+After=dev-pulse8\x2dcec.device
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/inputattach --pulse8-cec /dev/pulse8-cec
+Restart=always
+RestartSec=2

@@ -17,6 +17,7 @@ from .. import __version__, display, protocol
 from ..config import Config
 from ..registry import Registry, is_installed
 from . import audio, freeze, inputs, power, windows
+from .cec import MUTE, VOLUME_DOWN, VOLUME_UP, Cec
 from .adapters import get_adapter
 from .airplay_watch import AirPlayWatcher
 from .fade import Fader
@@ -69,6 +70,9 @@ class Manager:
                                      and self.config.get("ui.animations", "full") != "off")
         self.weather = Weather(config, self.broadcast)
         self.pointer = Pointer()
+        # HDMI-CEC: телевизор и приставка управляют друг другом (питание, громкость)
+        self.cec = Cec(on_tv_standby=self._cec_tv_standby)
+        self.cec.on_wake = self._cec_wake
         self.back_hold = BackHold(self._close_hint, self.close_foreground,
                                   on_cancel=lambda: self.broadcast("toast.hide", {}),
                                   on_tap=self._back_pressed, on_down=self._back_down)
@@ -248,6 +252,32 @@ class Manager:
             return 0.0
         return 60.0 * float(self.config.get("apps.unload_after_min", 0))
 
+    # ---------- HDMI-CEC ----------
+    def _tv_volume(self) -> bool:
+        return self.config.get("ui.cec_volume", "box") == "tv" and self.cec.available
+
+    async def _before_suspend(self) -> None:
+        """Приставка засыпает сама (пульт, меню питания) — выключить и телевизор."""
+        if self.config.get("ui.cec_tv_power", True) is not False and self.cec.available:
+            await self.cec.tv_standby()
+
+    async def _cec_wake(self) -> None:
+        """Приставка проснулась/загрузилась — включить телевизор на её входе."""
+        if self.config.get("ui.cec_tv_power", True) is not False:
+            await self.cec.tv_on()
+
+    async def _cec_tv_standby(self) -> None:
+        """Телевизор выключили — приставка засыпает."""
+        if self.config.get("ui.cec_sleep_with_tv", True) is False:
+            return
+        log.info("телевизор выключен — сон приставки")
+        await self.lifecycle.pause_foreground()
+        await asyncio.sleep(1.0)
+        try:
+            await power.perform("suspend", True)
+        except RuntimeError as exc:
+            log.warning("сон по выключению телевизора не удался: %s", exc)
+
     def _freeze_after_s(self) -> float:
         """Сон приложений в фоне (ui.freeze_after_s, секунды; 0 — выкл.)."""
         v = self.config.get("ui.freeze_after_s", 10)
@@ -377,6 +407,12 @@ class Manager:
             delta = params.get("delta", self.config.get("audio.volume_step", 5))
             if not isinstance(delta, int) or abs(delta) > 50:
                 raise protocol.ProtocolError("bad_params", "delta: целое от -50 до 50")
+            if self._tv_volume():
+                # громкость телевизора по HDMI-CEC: шаг пульта = одно нажатие на пульте ТВ
+                for _ in range(max(1, abs(delta) // 5)):
+                    await self.cec.tv_key(VOLUME_UP if delta > 0 else VOLUME_DOWN)
+                await self.broadcast("toast", {"message": "Громкость телевизора " + ("＋" if delta > 0 else "−")})
+                return dict(await audio.get_volume(), target="tv")
             result = await audio.change_volume(delta)
             await self.broadcast("audio", result)
             return result
@@ -388,11 +424,17 @@ class Manager:
             await self.broadcast("audio", result)
             return result
         if method == "volume.mute":
+            if self._tv_volume():
+                await self.cec.tv_key(MUTE)
+                await self.broadcast("toast", {"message": "Телевизор: без звука / со звуком"})
+                return dict(await audio.get_volume(), target="tv")
             result = await audio.toggle_mute()
             await self.broadcast("audio", result)
             return result
         if method == "power":
             try:
+                if params.get("action") == "suspend":
+                    await self._before_suspend()
                 await power.perform(str(params.get("action")), bool(params.get("confirm", False)))
             except PermissionError as exc:
                 raise protocol.ProtocolError("confirm_required", str(exc)) from None
@@ -409,6 +451,7 @@ class Manager:
                 self._power_key_at = 0.0
                 await self.broadcast("toast", {"message": "Переход в сон…"})
                 await self.lifecycle.pause_foreground()
+                await self._before_suspend()
                 await asyncio.sleep(0.8)
                 try:
                     await power.perform("suspend", True)
@@ -597,6 +640,7 @@ class Manager:
         self.back_hold.start()
         asyncio.create_task(self.weather.loop())
         asyncio.create_task(self.airplay_loop())
+        asyncio.create_task(self.cec.loop())
         async with server:
             await server.serve_forever()
 

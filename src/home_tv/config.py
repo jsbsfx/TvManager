@@ -106,6 +106,9 @@ class Config:
             "autoclose_min": lambda v: v in AUTOCLOSE_MIN and not isinstance(v, bool),
             "android_autoclose_min": lambda v: v in AUTOCLOSE_MIN and not isinstance(v, bool),
             "freeze_after_s": lambda v: v in FREEZE_AFTER_S and not isinstance(v, bool),
+            "cec_sleep_with_tv": lambda v: isinstance(v, bool),
+            "cec_tv_power": lambda v: isinstance(v, bool),
+            "cec_volume": lambda v: v in ("tv", "box"),
             "max_apps": lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 10,  # 0 — без ограничений
             "order": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,
             "hidden": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,

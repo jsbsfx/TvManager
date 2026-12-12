@@ -70,6 +70,9 @@ FocusScope {
         { key: "network", title: "Сеть", value: (net.addresses || []).map(function (a) { return a.iface + " " + a.ip }).join(", ") || "нет подключения" },
         { key: "hostname", title: "Имя устройства", value: net.hostname || "" },
         { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
+        { key: "cec_sleep_with_tv", title: "Сон вместе с телевизором", value: ui.cec_sleep_with_tv === false ? "Выкл" : "Вкл" },
+        { key: "cec_tv_power", title: "Телевизор вместе с приставкой", value: ui.cec_tv_power === false ? "Выкл" : "Вкл" },
+        { key: "cec_volume", title: "Громкость с пульта", value: ui.cec_volume === "tv" ? "Телевизор (HDMI-CEC)" : "Приставка" },
         { key: "freeze_after_s", title: "Сон приложений в фоне", value: freezeLabel() },
         { key: "android_autoclose_min", title: "Автозакрытие Android", value: autocloseLabel(ui.android_autoclose_min === undefined ? 10 : ui.android_autoclose_min) },
         { key: "keep_alive", title: "YouTube для трансляций", value: ui.keep_alive === false ? "закрывать как все" : "не закрывать" },
@@ -109,6 +112,9 @@ FocusScope {
             var i = autocloseSteps.indexOf(cur); if (i < 0) i = 4
             tv.setUi("autoclose_min", autocloseSteps[Math.max(0, Math.min(autocloseSteps.length - 1, i + dir))])
         }
+        else if (k === "cec_sleep_with_tv") tv.setUi("cec_sleep_with_tv", ui.cec_sleep_with_tv === false)
+        else if (k === "cec_tv_power") tv.setUi("cec_tv_power", ui.cec_tv_power === false)
+        else if (k === "cec_volume") tv.setUi("cec_volume", ui.cec_volume === "tv" ? "box" : "tv")
         else if (k === "freeze_after_s") {
             var fi = freezeSteps.indexOf(freezeValue()); if (fi < 0) fi = 2
             tv.setUi("freeze_after_s", freezeSteps[Math.max(0, Math.min(freezeSteps.length - 1, fi + dir))])

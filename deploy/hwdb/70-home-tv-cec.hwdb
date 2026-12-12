@@ -1,0 +1,21 @@
+# Home TV: кнопки пульта телевизора по HDMI-CEC (устройство rc-cec, шина CEC = 0x1E).
+# Коды — CEC «UI command». X не принимает коды клавиш больше 255 (KEY_OK, KEY_EXIT…),
+# поэтому OK → Enter, «Назад» → Esc, меню телевизора → «Домой» лаунчера.
+evdev:input:b001E*
+ KEYBOARD_KEY_00=enter
+ KEYBOARD_KEY_09=homepage
+ KEYBOARD_KEY_0a=compose
+ KEYBOARD_KEY_0b=compose
+ KEYBOARD_KEY_0d=esc
+ KEYBOARD_KEY_44=playpause
+ KEYBOARD_KEY_46=playpause
+ KEYBOARD_KEY_61=playpause
+ KEYBOARD_KEY_45=stopcd
+ KEYBOARD_KEY_48=left
+ KEYBOARD_KEY_49=right
+ KEYBOARD_KEY_4b=nextsong
+ KEYBOARD_KEY_4c=previoussong
+ KEYBOARD_KEY_40=reserved
+ KEYBOARD_KEY_6b=reserved
+ KEYBOARD_KEY_6c=reserved
+ KEYBOARD_KEY_6d=reserved

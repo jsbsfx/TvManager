@@ -33,7 +33,7 @@ PKGS=(
   xserver-xorg-core xserver-xorg-input-libinput xinit x11-xserver-utils x11-utils xdotool wmctrl openbox unclutter-xfixes dbus-x11
   intel-media-va-driver-non-free vainfo mesa-va-drivers mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools intel-gpu-tools
   pipewire pipewire-pulse pipewire-alsa wireplumber alsa-utils rtkit libglib2.0-bin
-  edid-decode libinput-tools evtest v4l-utils cec-utils bluez
+  edid-decode libinput-tools evtest v4l-utils cec-utils inputattach bluez
   fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
   python3-venv flatpak mpv scrot avahi-utils
   python3-fastapi python3-uvicorn python3-websockets python3-qrcode python3-cryptography
@@ -108,6 +108,10 @@ if [ -d /etc/chrony/conf.d ]; then
   sudo systemctl try-restart chrony
 fi
 
+# кнопка питания (пульт, HDMI-CEC при выключении телевизора) — сон; долгое нажатие — выключение
+install_file "$REPO/deploy/logind/90-home-tv-power.conf" /etc/systemd/logind.conf.d/90-home-tv-power.conf 0644
+sudo systemctl kill -s HUP systemd-logind
+
 log "Автологин tty1 → Xorg → Openbox"
 tmp=$(mktemp)
 printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin %s --noclear %%I $TERM\n' "$TV_USER" > "$tmp"
@@ -143,6 +147,11 @@ rm -f "$tmp"
 
 log "Пульт: кнопки питания пульта → TV Manager"
 install_file "$REPO/deploy/udev/71-home-tv-remote.rules" /etc/udev/rules.d/71-home-tv-remote.rules 0644
+# HDMI-CEC (Pulse-Eight): драйвер ядра через inputattach, кнопки пульта ТВ — hwdb
+install_file "$REPO/deploy/udev/72-home-tv-cec.rules" /etc/udev/rules.d/72-home-tv-cec.rules 0644
+install_file "$REPO/deploy/systemd/system/home-tv-cec-attach.service" /etc/systemd/system/home-tv-cec-attach.service 0644
+install_file "$REPO/deploy/hwdb/70-home-tv-cec.hwdb" /etc/udev/hwdb.d/70-home-tv-cec.hwdb 0644
+sudo systemd-hwdb update
 sudo udevadm control --reload
 
 log "Пользовательские systemd-службы"
