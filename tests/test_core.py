@@ -920,3 +920,22 @@ def test_cec_handle_and_tv_standby(monkeypatch):
         assert fired == [1]
 
     asyncio.run(scenario())
+
+
+def test_cec_tv_on_callback():
+    from home_tv.manager import cec as cecmod
+
+    async def scenario():
+        on = []
+
+        async def tv_on():
+            on.append(1)
+        c = cecmod.Cec(on_tv_on=tv_on)
+        c._tv_power(cecmod.POWER_ON)          # первый ответ — не «включили»
+        c._tv_power(cecmod.POWER_STANDBY)
+        c._tv_power(cecmod.POWER_TO_ON)       # включают — выйти из ожидания
+        c._tv_power(cecmod.POWER_ON)
+        await asyncio.sleep(0)
+        assert on == [1]
+
+    asyncio.run(scenario())

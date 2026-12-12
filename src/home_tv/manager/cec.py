@@ -120,8 +120,10 @@ def edid_phys_addr(edid: bytes) -> int | None:
 
 
 class Cec:
-    def __init__(self, on_tv_standby: Callable[[], Awaitable[object]] | None = None):
+    def __init__(self, on_tv_standby: Callable[[], Awaitable[object]] | None = None,
+                 on_tv_on: Callable[[], Awaitable[object]] | None = None):
         self.on_tv_standby = on_tv_standby
+        self.on_tv_on = on_tv_on   # телевизор включили (был выключен)
         self.fd: int | None = None
         self.pa = 0xFFFF
         self.la = ME   # свой логический адрес: «Playback 1» (4), но если занят — 8, 9…
@@ -273,6 +275,8 @@ class Cec:
         if status in (POWER_ON, POWER_TO_ON):
             self.tv_seen_on = True
             self._standby_votes = 0
+            if prev in (POWER_STANDBY, POWER_TO_STANDBY) and self.on_tv_on:
+                asyncio.ensure_future(self.on_tv_on())
         elif status in (POWER_STANDBY, POWER_TO_STANDBY):
             self._standby_votes += 1
             if self._standby_votes >= 2:   # два опроса подряд — не случайный сбой
@@ -344,7 +348,7 @@ class Cec:
             await asyncio.sleep(poll_s)
 
     async def _after_wake(self) -> None:
-        self.quiet(60)
+        self.quiet(15)
         if self.on_wake:
             await self.on_wake()
 

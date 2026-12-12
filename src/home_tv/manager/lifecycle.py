@@ -315,7 +315,7 @@ class Lifecycle:
                 rt.window_id = win.wid if win else None
             if rt.window_id:
                 paused = await windows.send_key(rt.window_id, rt.manifest.pause_key)
-        if not paused and not self._freezable(rt):
+        if not paused and not (self.freeze_after_s > 0 and self._freezable(rt)):
             # уснёт через freeze_after_s и замолчит сам; глушим только тех, кто не засыпает
             n = await audio.mute_streams(rt.all_pids(), True, rt.manifest.media_match)
             rt.muted_by_manager = n > 0
@@ -540,15 +540,17 @@ class Lifecycle:
     # ---------- сон в фоне (заморозка) ----------
     def _freezable(self, rt: AppRuntime) -> bool:
         m = rt.manifest
-        return self.freeze_after_s > 0 and m.kind != "service" and m.id not in self.keep_alive
+        return m.kind != "service" and m.id not in self.keep_alive
 
-    async def freeze_idle(self, now: float | None = None) -> list[str]:
+    async def freeze_idle(self, now: float | None = None, force: bool = False) -> list[str]:
         """Приложения в фоне дольше freeze_after_s — в сон (заморозка cgroup). keep_alive
         (YouTube для трансляций) и службы не засыпают. Android засыпает целиком, когда все
-        его плитки в фоне."""
-        if self.freeze_after_s <= 0:
+        его плитки в фоне. force — сразу все фоновые (режим ожидания приставки)."""
+        if self.freeze_after_s <= 0 and not force:
             return []
         now = time.monotonic() if now is None else now
+        if force:
+            now += 10 ** 6
         slept = []
         for rt in list(self.runtimes.values()):
             if (rt.shared_window or rt.frozen or rt.no_sleep or rt.user_stopped or rt.lock.locked()

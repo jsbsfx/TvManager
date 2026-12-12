@@ -70,6 +70,7 @@ FocusScope {
         { key: "network", title: "Сеть", value: (net.addresses || []).map(function (a) { return a.iface + " " + a.ip }).join(", ") || "нет подключения" },
         { key: "hostname", title: "Имя устройства", value: net.hostname || "" },
         { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
+        { key: "sleep_mode", title: "Сон приставки", value: ui.sleep_mode === "suspend" ? "Глубокий (будит смена входа HDMI)" : "Ожидание (готова сразу)" },
         { key: "cec_sleep_with_tv", title: "Сон вместе с телевизором", value: ui.cec_sleep_with_tv === false ? "Выкл" : "Вкл" },
         { key: "cec_tv_power", title: "Телевизор вместе с приставкой", value: ui.cec_tv_power === false ? "Выкл" : "Вкл" },
         { key: "cec_volume", title: "Громкость с пульта", value: ui.cec_volume === "tv" ? "Телевизор (HDMI-CEC)" : "Приставка" },
@@ -112,6 +113,7 @@ FocusScope {
             var i = autocloseSteps.indexOf(cur); if (i < 0) i = 4
             tv.setUi("autoclose_min", autocloseSteps[Math.max(0, Math.min(autocloseSteps.length - 1, i + dir))])
         }
+        else if (k === "sleep_mode") tv.setUi("sleep_mode", ui.sleep_mode === "suspend" ? "standby" : "suspend")
         else if (k === "cec_sleep_with_tv") tv.setUi("cec_sleep_with_tv", ui.cec_sleep_with_tv === false)
         else if (k === "cec_tv_power") tv.setUi("cec_tv_power", ui.cec_tv_power === false)
         else if (k === "cec_volume") tv.setUi("cec_volume", ui.cec_volume === "tv" ? "box" : "tv")

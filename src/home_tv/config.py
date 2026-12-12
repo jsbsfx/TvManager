@@ -109,6 +109,7 @@ class Config:
             "cec_sleep_with_tv": lambda v: isinstance(v, bool),
             "cec_tv_power": lambda v: isinstance(v, bool),
             "cec_volume": lambda v: v in ("tv", "box"),
+            "sleep_mode": lambda v: v in ("standby", "suspend"),
             "max_apps": lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 10,  # 0 — без ограничений
             "order": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,
             "hidden": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,

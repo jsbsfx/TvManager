@@ -71,7 +71,8 @@ class Manager:
         self.weather = Weather(config, self.broadcast)
         self.pointer = Pointer()
         # HDMI-CEC: телевизор и приставка управляют друг другом (питание, громкость)
-        self.cec = Cec(on_tv_standby=self._cec_tv_standby)
+        self.cec = Cec(on_tv_standby=self._cec_tv_standby, on_tv_on=self._cec_tv_on)
+        self.standby = False   # режим ожидания: ТВ выключен, приложения спят, система — нет
         self.cec.on_wake = self._cec_wake
         self.back_hold = BackHold(self._close_hint, self.close_foreground,
                                   on_cancel=lambda: self.broadcast("toast.hide", {}),
@@ -79,7 +80,6 @@ class Manager:
         self._home_at_down = False
         self._display_pending: dict | None = None
         self._display_available: list[str] | None = None
-        self._power_key_at = 0.0
         self._home_lock = asyncio.Lock()
         self.airplay = AirPlayWatcher(self._airplay_start, self._airplay_end)
 
@@ -266,9 +266,51 @@ class Manager:
         if self.config.get("ui.cec_tv_power", True) is not False:
             await self.cec.tv_on()
 
+    def _deep_sleep(self) -> bool:
+        return self.config.get("ui.sleep_mode", "standby") == "suspend"
+
+    async def enter_standby(self, tv_off: bool) -> None:
+        """Ожидание: пауза, все приложения засыпают (заморозка), телевизор гаснет. Система не
+        спит — из S3 этот NUC просыпается только кнопкой или сменой входа HDMI, а из ожидания
+        приставка готова сразу, как включили телевизор."""
+        if self.standby:
+            return
+        self.standby = True
+        log.info("режим ожидания")
+        await self.lifecycle.pause_foreground()
+        await self.lifecycle.show_launcher()
+        await self.lifecycle.freeze_idle(force=True)
+        if tv_off and self.config.get("ui.cec_tv_power", True) is not False and self.cec.available:
+            await self.cec.tv_standby()
+
+    async def exit_standby(self, tv_on: bool) -> None:
+        if not self.standby:
+            return
+        self.standby = False
+        log.info("выход из ожидания")
+        if tv_on and self.config.get("ui.cec_tv_power", True) is not False and self.cec.available:
+            await self.cec.tv_on()
+
+    async def _sleep(self) -> None:
+        """Сон по пульту/меню: ожидание или настоящий сон — по настройке."""
+        if not self._deep_sleep():
+            await self.enter_standby(tv_off=True)
+            return
+        await self.lifecycle.pause_foreground()
+        await self._before_suspend()
+        await asyncio.sleep(0.8)
+        await power.perform("suspend", True)
+
+    async def _cec_tv_on(self) -> None:
+        """Телевизор включили — выйти из ожидания (он сам уже включён)."""
+        await self.exit_standby(tv_on=False)
+
     async def _cec_tv_standby(self) -> None:
-        """Телевизор выключили — приставка засыпает."""
+        """Телевизор выключили — приставка в ожидание (или в сон)."""
         if self.config.get("ui.cec_sleep_with_tv", True) is False:
+            return
+        if not self._deep_sleep():
+            await self.enter_standby(tv_off=False)
             return
         log.info("телевизор выключен — сон приставки")
         await self.lifecycle.pause_foreground()
@@ -434,7 +476,8 @@ class Manager:
         if method == "power":
             try:
                 if params.get("action") == "suspend":
-                    await self._before_suspend()
+                    await self._sleep()
+                    return {"ok": True}
                 await power.perform(str(params.get("action")), bool(params.get("confirm", False)))
             except PermissionError as exc:
                 raise protocol.ProtocolError("confirm_required", str(exc)) from None
@@ -444,23 +487,17 @@ class Manager:
         if method == "weather.get":
             return self.weather.data
         if method == "power.key":
-            # Кнопка Power пульта: первое нажатие — подсказка, второе в течение окна — сон.
-            now = time.monotonic()
-            window = float(self.config.get("remote.power_double_press_s", 2.5))
-            if now - self._power_key_at <= window:
-                self._power_key_at = 0.0
-                await self.broadcast("toast", {"message": "Переход в сон…"})
-                await self.lifecycle.pause_foreground()
-                await self._before_suspend()
-                await asyncio.sleep(0.8)
-                try:
-                    await power.perform("suspend", True)
-                except RuntimeError as exc:
-                    raise protocol.ProtocolError("power_failed", str(exc)) from None
-                return {"action": "suspend"}
-            self._power_key_at = now
-            await self.broadcast("toast", {"message": "Нажмите Power ещё раз для сна"})
-            return {"action": "armed"}
+            # Кнопка Power пульта — одно нажатие: телевизор и приставка вместе.
+            # Работает — ожидание (ТВ выключается по CEC, приложения засыпают);
+            # в ожидании — включить ТВ на входе приставки. В режиме «глубокий сон» — сон S3.
+            if self.standby:
+                await self.exit_standby(tv_on=True)
+                return {"action": "wake"}
+            try:
+                await self._sleep()
+            except RuntimeError as exc:
+                raise protocol.ProtocolError("power_failed", str(exc)) from None
+            return {"action": "suspend" if self._deep_sleep() else "standby"}
         if method == "input.key":
             name = params.get("key")
             if name == "playpause":
