@@ -23,6 +23,7 @@ import fcntl
 import glob
 import logging
 import os
+import re
 import struct
 import threading
 import time
@@ -52,7 +53,7 @@ CEC_MODE_FOLLOWER = 0x10
 CEC_TX_STATUS_OK = 0x01
 CEC_RX_STATUS_OK = 0x01
 
-TV, ME, BROADCAST = 0, 4, 15   # логические адреса: телевизор, «Playback 1», всем
+TV, ME, BROADCAST = 0, 4, 15   # логические адреса: телевизор, «Playback 1» (обычно), всем
 
 # коды сообщений
 FEATURE_ABORT = 0x00
@@ -123,6 +124,7 @@ class Cec:
         self.on_tv_standby = on_tv_standby
         self.fd: int | None = None
         self.pa = 0xFFFF
+        self.la = ME   # свой логический адрес: «Playback 1» (4), но если занят — 8, 9…
         self.tv_power: int | None = None   # последний ответ телевизора
         self.tv_seen_on = False             # телевизор был включён после старта/пробуждения
         self.active = False                 # телевизор показывает наш вход
@@ -148,6 +150,10 @@ class Cec:
         if code != 0:
             log.warning("CEC: cec-ctl --playback завершился с кодом %s", code)
             return False
+        # логический адрес выдаёт ядро: 4, а если он занят (после сна) — 8 или 11
+        _, out = await run(["cec-ctl", "-d", DEV], timeout=10)
+        m = re.search(r"Logical Address\s*:\s*(\d+)", out)
+        self.la = int(m.group(1)) if m else ME
         if self.fd is None:
             try:
                 self.fd = os.open(DEV, os.O_RDWR)
@@ -159,7 +165,7 @@ class Cec:
             self._loop = asyncio.get_running_loop()
             threading.Thread(target=self._rx_thread, name="cec-rx", daemon=True).start()
         self.pa = self._phys_addr()
-        log.info("CEC: «%s», вход HDMI %s", OSD_NAME, pa_str(self.pa))
+        log.info("CEC: «%s», вход HDMI %s, адрес %d", OSD_NAME, pa_str(self.pa), self.la)
         return True
 
     def _phys_addr(self) -> int:
@@ -183,7 +189,7 @@ class Cec:
         """Отправить сообщение; с reply — дождаться ответа и вернуть его байты (без заголовка)."""
         if self.fd is None:
             return None
-        body = bytes([(ME << 4) | dest]) + data
+        body = bytes([(self.la << 4) | dest]) + data
         raw = bytearray(_MSG.pack(0, 0, len(body), timeout_ms if reply else 0, 0, 0,
                                   body.ljust(16, b"\0"), reply, 0, 0, 0, 0, 0, 0))
         try:
@@ -245,7 +251,7 @@ class Cec:
         elif op in (ROUTING_CHANGE, ROUTING_INFORMATION) and len(args) >= 2:
             new = struct.unpack(">H", args[-2:])[0]
             self.active = new == self.pa
-        elif op == ACTIVE_SOURCE and src != ME:
+        elif op == ACTIVE_SOURCE and src != self.la:
             self.active = False
         elif op == STANDBY and src == TV:
             log.info("CEC: телевизор сообщил о выключении")
@@ -277,6 +283,8 @@ class Cec:
 
     def _tv_standby_seen(self) -> None:
         if not self.tv_seen_on or time.monotonic() < self._quiet_until:
+            log.info("CEC: выключение телевизора не повод для сна (%s)",
+                     "ещё не видели включённым" if not self.tv_seen_on else "сразу после пробуждения")
             return
         self.tv_seen_on = False   # один раз на выключение
         self.active = False
