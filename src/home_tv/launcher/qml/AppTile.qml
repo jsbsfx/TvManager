@@ -17,8 +17,6 @@ Item {
     property bool launching: false  // нажали — приложение запускается (индикатор до выхода на экран)
     property bool showLabel: true   // подпись на плитке (настройка «Подписи плиток»)
     property bool labelBelow: false // подпись под плиткой (значок на плитке — как без подписи)
-    property bool logoMode: false   // «логотипы»: родной значок приложения (Flatpak/APK) вместо глифа
-    readonly property bool useLogo: logoMode && (app.logo || "") !== ""
     // поле под значок: квадратные значки занимают высоту, широкие (надпись Plex) — ширину
     readonly property real glyphH: Math.round((showLabel ? 96 : 116) * k)
     readonly property real glyphW: Math.round((showLabel ? 210 : 230) * k)
@@ -57,7 +55,7 @@ Item {
 
         Image {
             id: glyph
-            visible: !root.useLogo && status !== Image.Error && source != ""
+            visible: status !== Image.Error && source != ""
             source: root.app.icon ? "file://" + root.app.icon : ""
             sourceSize.width: root.glyphW * 2; sourceSize.height: root.glyphH * 2
             width: root.glyphW; height: root.glyphH
@@ -70,24 +68,9 @@ Item {
             anchors.horizontalCenterOffset: root.parallax && root.focused ? root.tiltX * 6 : 0
             Behavior on anchors.horizontalCenterOffset { NumberAnimation { duration: root.dur * 1.5; easing.type: Easing.OutCubic } }
         }
-        // родной значок приложения (режим «логотипы»): квадратный, по центру
-        Image {
-            id: logo
-            visible: root.useLogo && status !== Image.Error
-            source: root.useLogo ? "file://" + root.app.logo : ""
-            readonly property real side: Math.round((root.showLabel ? 104 : 124) * root.k)
-            sourceSize.width: side * 2; sourceSize.height: side * 2
-            width: side; height: side
-            fillMode: Image.PreserveAspectFit
-            smooth: true; mipmap: true
-            asynchronous: true
-            anchors.centerIn: parent
-            anchors.verticalCenterOffset: root.showLabel ? -14 * root.k : 0
-            anchors.horizontalCenterOffset: glyph.anchors.horizontalCenterOffset
-        }
         // нет значка (или не загрузился) — буквы названия: «VK», «K»
         Text {
-            visible: !glyph.visible && !logo.visible
+            visible: !glyph.visible
             text: root.app.letters || (root.app.name || "?").charAt(0)
             color: "white"
             font.pixelSize: Math.round((text.length > 1 ? 64 : 84) * root.k)

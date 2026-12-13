@@ -120,3 +120,7 @@ svg .f { fill: currentColor; stroke: currentColor; stroke-width: 1.2; }
 .nav { display: flex; align-items: center; gap: 14px; width: 100%; background: transparent; padding: 14px 12px; border-radius: 14px; font-size: 18px; text-align: left; }
 .nav.active { background: var(--card); font-weight: 600; }
 .nav .i { width: 24px; height: 24px; }
+
+.hint { color: var(--sub); line-height: 1.4; }
+#apkView .field, #apkView .primary, #apkView progress { margin: 12px 0; }
+progress.wide { width: 100%; height: 10px; }

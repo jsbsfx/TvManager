@@ -12,6 +12,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
+import secrets
 import time
 from pathlib import Path
 from typing import Any
@@ -26,6 +28,7 @@ log = logging.getLogger("home_tv.webremote")
 
 STATIC = Path(__file__).resolve().parent / "static"
 COOKIE = "htv_session"
+APK_MAX = 1024 * 1024 * 1024   # 1 ГиБ
 KEYS = {"up", "down", "left", "right", "ok", "back", "menu", "home", "playpause", "rewind", "forward", "backspace"}
 MAX_WS_MSG = 2048
 APP_ICON_DIRS = [Path("/opt/home-tv/apps"), Path.home() / ".local/share/home-tv/apps"]
@@ -68,6 +71,14 @@ class Remote:
             self.schedule_refresh()
         elif name == "webremote.show":
             await self.show_pairing()
+        elif name == "apk":
+            msg = json.dumps({"type": "apk", "state": data.get("state"), "message": str(data.get("message", ""))[:200]},
+                             ensure_ascii=False)
+            for ws in list(self.clients):
+                try:
+                    await ws.send_text(msg)
+                except Exception:
+                    self.clients.discard(ws)
 
     def schedule_refresh(self) -> None:
         # события состояния приходят пачками — одно обновление на 0,4 с
@@ -145,7 +156,12 @@ def create_app(remote: Remote, tls_dir: Path | None, icons_dir: Path) -> FastAPI
             if not auth.origin_ok(request.headers.get("origin"), request.headers.get("host")) \
                     or request.headers.get("x-home-tv") != "1":
                 return JSONResponse({"error": "csrf"}, status_code=403)
-            if int(request.headers.get("content-length") or 0) > 4096:
+            limit = APK_MAX if request.url.path == "/api/apk" else 4096
+            try:
+                length = int(request.headers.get("content-length") or 0)
+            except ValueError:
+                return JSONResponse({"error": "bad_length"}, status_code=400)
+            if length > limit:
                 return JSONResponse({"error": "too_large"}, status_code=413)
         resp = await call_next(request)
         resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -268,6 +284,38 @@ def create_app(remote: Remote, tls_dir: Path | None, icons_dir: Path) -> FastAPI
         ok = remote.devices.revoke(dev_id)
         # открытые соединения отозванного устройства закрываются при следующей команде
         return {"ok": ok}
+
+    @app.post("/api/apk")
+    async def upload_apk(request: Request):
+        """APK с телефона → ~/.cache/home-tv/apk (0600) → менеджер ставит в Android."""
+        if session(request) is None:
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        length = int(request.headers.get("content-length") or 0)
+        if length <= 0:
+            return JSONResponse({"error": "Нужен размер файла (Content-Length)"}, status_code=411)
+        d = Path.home() / ".cache" / "home-tv" / "apk"
+        d.mkdir(parents=True, exist_ok=True, mode=0o700)
+        for old in d.glob("*.apk"):          # прерванные загрузки
+            if time.time() - old.stat().st_mtime > 3600:
+                old.unlink(missing_ok=True)
+        path = d / f"{secrets.token_hex(8)}.apk"
+        size = 0
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > APK_MAX or size > length:
+                        raise ValueError("слишком большой файл")
+                    fh.write(chunk)
+            with path.open("rb") as fh:
+                if fh.read(4) != b"PK\x03\x04":
+                    raise ValueError("это не APK")
+            await remote.ipc.call("android.install", {"path": str(path)})
+        except Exception as exc:  # noqa: BLE001 — любая ошибка: файл удалить, ответить текстом
+            path.unlink(missing_ok=True)
+            return JSONResponse({"error": str(exc)[:200] or "ошибка"}, status_code=400)
+        return {"ok": True, "size": size}
 
     @app.post("/api/logout")
     async def logout(request: Request):

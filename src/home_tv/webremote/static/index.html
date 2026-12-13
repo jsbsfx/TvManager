@@ -30,6 +30,7 @@
     <button class="nav" data-view="remote"><svg class="i"><use href="#i-remote"/></svg>Пульт</button>
     <button class="nav" data-view="touch"><svg class="i"><use href="#i-touch"/></svg>Тачпад</button>
     <button class="nav" data-view="apps"><svg class="i"><use href="#i-apps"/></svg>Приложения</button>
+    <button class="nav" data-view="apk"><svg class="i"><use href="#i-apps"/></svg>Установка APK</button>
     <button class="nav" data-view="settings"><svg class="i"><use href="#i-gear"/></svg>Настройки</button>
   </nav>
 </div>
@@ -106,6 +107,17 @@
 <main id="appsView" class="screen" hidden>
   <h1>Приложения</h1>
   <div id="apps" class="apps"></div>
+</main>
+
+<!-- Установка APK в Android -->
+<main id="apkView" class="screen" hidden>
+  <h1>Установка APK</h1>
+  <p class="hint">Файл с телефона ставится в Android на приставке. Новое приложение открывается
+    через плитку «Android». Ставьте APK только из источников, которым доверяете.</p>
+  <input id="apkFile" class="field" type="file" accept=".apk,application/vnd.android.package-archive" aria-label="Файл APK">
+  <button id="btnApk" class="primary wide" disabled>Установить</button>
+  <progress id="apkProgress" class="wide" max="100" value="0" hidden></progress>
+  <p id="apkMsg" class="msg" role="status"></p>
 </main>
 
 <!-- значки пульта -->

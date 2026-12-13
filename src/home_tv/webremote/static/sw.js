@@ -1,6 +1,6 @@
 // Service worker веб-пульта: кэширует оболочку (страница, стили, скрипт, иконки) для
 // быстрого запуска с экрана «Домой». API и WebSocket не кэшируются.
-const CACHE = "home-tv-remote-v11";
+const CACHE = "home-tv-remote-v12";
 const SHELL = ["/", "/style.css", "/app.js", "/manifest.webmanifest", "/icon-180.png", "/icon-192.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(

@@ -405,9 +405,14 @@
 ## Темы, логотипы, заставка (13.12)
 - Темы — палитры в `Main.qml` (`theme.palettes`): фон, текст, панель, цвет выделения (`hl`) и
   текста на нём; `ui.tile_shape` — радиус плиток. Цвета выделения больше не зашиты в Settings.qml.
-- Логотипы (`ui.tile_style = "logo"`): Flatpak — `/var/lib/flatpak/exports/share/icons/hicolor`;
-  Android — `bin/home-tv-android-icons` (root, из `home-tv-waydroid-grant`) достаёт растровый
-  значок из APK (`aapt dump badging` → ресурс → `aapt2 dump resources` → наибольшая плотность),
-  в `/var/lib/home-tv/icons`. WebP — `qt6-image-formats-plugins`. Без значка — буквы (`letters`).
+- Режим «логотипы приложений» (родные значки Flatpak/APK) пробовали и убрали по просьбе
+  пользователя — смотрелись чужеродно. Плитка без значка — буквы (`letters`).
 - Заставка (`ui.screensaver_min`): менеджер шлёт `screensaver` при простое X, лаунчере на экране
   и тишине; блок часов/погоды переезжает раз в 20 с (OLED). Любая кнопка только убирает её.
+
+## Установка APK с веб-пульта (13.12)
+- `POST /api/apk` (сопряжённое устройство, локальная сеть, Origin + X-Home-TV, до 1 ГиБ, поток в
+  `~/.cache/home-tv/apk/<случайное>.apk` 0600, проверка `PK\x03\x04`) → менеджер `android.install`.
+- Менеджер (`manager/apk.py`): `aapt dump badging` (пакет, название) → запуск/пробуждение Android →
+  `waydroid app install` от tv → ждёт отметку пакета от home-tv-waydroid-grant (разрешения). Файл
+  удаляется всегда. Ход — событие `apk` (пульт) и уведомления на ТВ. Одна установка за раз.

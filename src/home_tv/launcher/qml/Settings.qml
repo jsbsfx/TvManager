@@ -131,7 +131,6 @@ FocusScope {
         { key: "parallax", title: "Параллакс плиток", value: ui.parallax === false ? "Выкл" : "Вкл" },
         { key: "screensaver_min", title: "Заставка (часы и погода)", value: (ui.screensaver_min || 0) === 0 ? "Выкл" : "без действий " + ui.screensaver_min + " мин" },
         { key: "show_clock", title: "Часы", value: ui.show_clock === false ? "Скрыты" : "Показаны" },
-        { key: "tile_style", title: "Значки на плитках", value: ui.tile_style === "logo" ? "Логотипы приложений" : "Значки Home TV" },
         { key: "tile_labels", title: "Подписи плиток", value: ui.tile_labels === false ? "Скрыты" : (ui.tile_labels === "below" ? "Под плиткой" : "На плитке") },
         { key: "columns", title: "Плиток в ряд", value: ui.columns === 4 ? "4 (крупнее)" : "5" },
         { key: "reorder", title: "Порядок плиток", value: "OK — переместить выбранную" }
@@ -199,7 +198,6 @@ FocusScope {
         var k = rows[list.currentIndex].key
         if (k === "theme") cycle("theme", themeOrder, dir)
         else if (k === "screensaver_min") step("screensaver_min", [0, 5, 10, 30], 0, dir)
-        else if (k === "tile_style") tv.setUi("tile_style", ui.tile_style === "logo" ? "glyph" : "logo")
         else if (k === "tile_shape") cycle("tile_shape", ["rounded", "soft", "square"], dir)
         else if (k === "animations") cycle("animations", ["full", "reduced", "off"], dir)
         else if (k === "parallax") tv.setUi("parallax", ui.parallax === false)

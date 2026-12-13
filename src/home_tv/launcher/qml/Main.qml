@@ -74,7 +74,7 @@ Window {
     readonly property int gridTop: cols === 4 ? 430 : 500
     readonly property int currentRow: Math.floor(Math.max(0, grid.currentIndex) / grid.columns)
     // низ выбранного ряда на экране (плитка в фокусе увеличена на 12 %, плюс подпись под плиткой)
-    readonly property bool labelsBelow: tv.ui.tile_labels === "below" || (tv.ui.tile_style === "logo" && tv.ui.tile_labels !== false)
+    readonly property bool labelsBelow: tv.ui.tile_labels === "below"
     readonly property real rowBottom: gridTop + currentRow * grid.cellHeight + 30
                                       + 180 * tileK * 1.06 + (labelsBelow ? 50 * tileK : 0)
     // Ряд ниже второго — сдвиг по рядам; если выбранный ряд всё равно упирается в низ экрана — ещё выше
@@ -296,10 +296,8 @@ Window {
                 id: tile
                 app: modelData
                 k: win.tileK
-                logoMode: tv.ui.tile_style === "logo"
-                // в режиме логотипов подпись — под плиткой (если подписи не скрыты)
-                showLabel: !logoMode && (tv.ui.tile_labels === true || tv.ui.tile_labels === undefined)
-                labelBelow: tv.ui.tile_labels === "below" || (logoMode && tv.ui.tile_labels !== false)
+                showLabel: tv.ui.tile_labels === true || tv.ui.tile_labels === undefined
+                labelBelow: tv.ui.tile_labels === "below"
                 launching: win.launchingId === modelData.id || modelData.state === "starting"
                 x: 22; y: 30
                 focused: zone === "grid" && index === grid.currentIndex

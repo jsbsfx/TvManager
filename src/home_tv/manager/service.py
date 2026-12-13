@@ -17,7 +17,7 @@ from typing import Any
 from .. import __version__, display, protocol
 from ..config import Config
 from ..registry import Registry, is_installed
-from . import audio, devices, freeze, inputs, power, wifi, windows
+from . import apk, audio, devices, freeze, inputs, power, wifi, windows
 from .gamepad import Gamepads
 from .cec import MUTE, POWER_STANDBY, POWER_TO_STANDBY, VOLUME_DOWN, VOLUME_UP, Cec
 from .adapters import get_adapter
@@ -77,6 +77,7 @@ class Manager:
         self.cec = Cec(on_tv_standby=self._cec_tv_standby, on_tv_on=self._cec_tv_on)
         self._bt_scanning = False
         self._power_key_at = 0.0
+        self._apk_busy = False
         self._ha_sensors: list = []
         self._ha_sensors_error = ""
         self._cities: list = []
@@ -286,6 +287,25 @@ class Manager:
             "cities": self._cities,
             "busy": self._ha_busy,
         }
+
+    async def _apk_install(self, path) -> None:
+        async def progress(text: str) -> None:
+            await self.broadcast("apk", {"state": "working", "message": text})
+            await self.broadcast("toast", {"message": text})
+
+        async def start_android() -> None:
+            await run(["systemctl", "--user", "start", "home-tv-android.service"], timeout=60)
+            await self.lifecycle._android_thaw()
+
+        try:
+            ok, msg = await apk.install(path, start_android, progress)
+        except Exception:
+            log.exception("APK: ошибка установки")
+            ok, msg = False, "ошибка установки"
+        finally:
+            self._apk_busy = False
+        await self.broadcast("apk", {"state": "done" if ok else "error", "message": msg})
+        await self.broadcast("toast", {"message": msg})
 
     async def _weather_now(self) -> None:
         self.weather.reset()
@@ -822,6 +842,16 @@ class Manager:
             if method != "ha.set" or params.get("key") != "ha_indoor_label":
                 self._ha_sensors = self._ha_sensors if method == "ha.set" else []
             asyncio.create_task(self._weather_now())
+            return {"ok": True}
+        if method == "android.install":
+            if self._apk_busy:
+                raise protocol.ProtocolError("busy", "уже идёт установка — дождитесь её")
+            try:
+                path = apk.check_path(str(params.get("path", "")))
+            except ValueError as exc:
+                raise protocol.ProtocolError("bad_params", str(exc)) from None
+            self._apk_busy = True
+            asyncio.create_task(self._apk_install(path))
             return {"ok": True}
         if method == "weather.get":
             return self.weather.data

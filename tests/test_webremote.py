@@ -190,3 +190,38 @@ def test_tls_certificates(tmp_path):
     tls.ensure_server(tmp_path, ["nuc", "nuc.local"], ["192.168.1.50"])
     assert cert_p.stat().st_mtime_ns == mtime  # без изменений — не перевыпускается
     assert tls.ca_der(tmp_path)[:1] == b"\x30"
+
+
+def test_apk_upload(setup, tmp_path, monkeypatch):
+    remote, client = setup
+    monkeypatch.setenv("HOME", str(tmp_path))
+    hdr = dict(H, **{"Content-Type": "application/vnd.android.package-archive"})
+    assert client.post("/api/apk", headers=hdr, content=b"PK\x03\x04data").status_code == 401   # не сопряжён
+    remote.pair_limit = auth.RateLimiter(rate=100, burst=100)
+    pair(remote, client)
+    bad = client.post("/api/apk", headers=hdr, content=b"MZnotapk")
+    assert bad.status_code == 400 and "APK" in bad.json()["error"]
+    ok = client.post("/api/apk", headers=hdr, content=b"PK\x03\x04data")
+    assert ok.status_code == 200
+    method, params = remote.ipc.calls[-1]
+    assert method == "android.install" and params["path"].endswith(".apk")
+    assert (tmp_path / ".cache/home-tv/apk").stat().st_mode & 0o777 == 0o700
+    # без CSRF-заголовка — отказ
+    assert client.post("/api/apk", headers={"Origin": BASE}, content=b"PK\x03\x04").status_code == 403
+
+
+def test_apk_badging_and_path(tmp_path, monkeypatch):
+    from home_tv.manager import apk
+    out = ("package: name='com.example.tv' versionCode='1'\napplication-label:'Example'\n"
+           "application-label-ru:'Пример'\napplication: label='Example' icon='res/x.png'\n")
+    assert apk.parse_badging(out) == ("com.example.tv", "Пример")
+    assert apk.parse_badging("garbage") == ("", "")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    d = apk.upload_dir()
+    d.mkdir(parents=True)
+    f = d / "a.apk"
+    f.write_bytes(b"PK")
+    assert apk.check_path(str(f)) == f
+    for bad in (str(tmp_path / "a.apk"), str(d / "a.txt"), str(d / "../a.apk")):
+        with pytest.raises(ValueError):
+            apk.check_path(bad)

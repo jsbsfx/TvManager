@@ -18,7 +18,7 @@
   }
 
   // ---------- экраны ----------
-  const VIEWS = { pair: "pair", remote: "remote", touch: "touchView", apps: "appsView", settings: "settingsView" };
+  const VIEWS = { pair: "pair", remote: "remote", touch: "touchView", apps: "appsView", apk: "apkView", settings: "settingsView" };
   function show(which) {
     for (const [k, id] of Object.entries(VIEWS)) $(id).hidden = k !== which;
     $("btnMenu").hidden = which === "pair";
@@ -28,6 +28,39 @@
     if (which !== "pair") sessionStorage.setItem("view", which);
     window.scrollTo(0, 0);
   }
+  // ---------- установка APK ----------
+  function apkStatus(text, err, finished) {
+    $("apkMsg").textContent = text;
+    $("apkMsg").classList.toggle("err", !!err);
+    if (finished) { $("apkProgress").hidden = true; $("btnApk").disabled = !$("apkFile").files.length; }
+  }
+  $("apkFile").addEventListener("change", () => {
+    const f = $("apkFile").files[0];
+    $("btnApk").disabled = !f;
+    apkStatus(f ? f.name + " — " + (f.size / 1048576).toFixed(1) + " МБ" : "", false, false);
+  });
+  $("btnApk").addEventListener("click", () => {
+    const f = $("apkFile").files[0];
+    if (!f) return;
+    if (!/\.apk$/i.test(f.name)) { apkStatus("Нужен файл .apk", true, true); return; }
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/apk");
+    xhr.setRequestHeader("X-Home-TV", "1");
+    xhr.setRequestHeader("Content-Type", "application/vnd.android.package-archive");
+    $("btnApk").disabled = true;
+    $("apkProgress").hidden = false; $("apkProgress").value = 0;
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) { $("apkProgress").value = Math.round(100 * e.loaded / e.total); apkStatus("Загрузка… " + $("apkProgress").value + "%", false, false); }
+    };
+    xhr.onload = () => {
+      let d = {}; try { d = JSON.parse(xhr.responseText); } catch (e) { /* пусто */ }
+      if (xhr.status === 200) apkStatus("Файл на приставке, ставлю… (ход установки — на ТВ и здесь)", false, false);
+      else apkStatus(d.error || ("Ошибка " + xhr.status), true, true);
+    };
+    xhr.onerror = () => apkStatus("Нет связи с приставкой", true, true);
+    xhr.send(f);
+  });
+
   async function init() {
     try {
       const s = await api("/api/session");
@@ -69,6 +102,7 @@
       let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
       if (m.type === "state") { state = m; render(); }
       else if (m.type === "error") toast(m.message);
+      else if (m.type === "apk") apkStatus(m.message, m.state === "error", m.state !== "working");
       else if (m.type === "ack" && m.cmd === "text") toast("Текст отправлен", 1200);
     };
     ws.onclose = (ev) => {

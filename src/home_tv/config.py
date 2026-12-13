@@ -98,7 +98,6 @@ class Config:
         allowed = {
             "theme": lambda v: v in THEMES,
             "tile_shape": lambda v: v in ("rounded", "square", "soft"),
-            "tile_style": lambda v: v in ("glyph", "logo"),
             "screensaver_min": lambda v: v in (0, 5, 10, 30) and not isinstance(v, bool),
             "animations": lambda v: v in ("full", "reduced", "off"),
             "show_clock": lambda v: isinstance(v, bool),

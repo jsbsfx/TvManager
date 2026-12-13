@@ -41,9 +41,6 @@ for pkg in $PKGS; do
     echo "$pkg: выдано разрешений $n"
 done
 
-# значки приложений из APK — для режима «логотипы» на плитках (/var/lib/home-tv/icons)
-/opt/home-tv/bin/home-tv-android-icons "${HOME_TV_USER:-tv}" $PKGS >/dev/null 2>&1 || true
-
 # пока выдавали разрешения, могли доставить ещё приложение (path-юнит не перезапускает
 # работающую службу) — список изменился, проходим заново
 NOW=$(sh_ pm list packages -3 | sed -n 's/^package://p' | tr -d '\r')
