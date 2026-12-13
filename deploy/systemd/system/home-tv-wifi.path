@@ -1,0 +1,10 @@
+[Unit]
+Description=Home TV: заявки Wi-Fi из настроек
+
+[Path]
+# каталог заявок менеджера; @TV_RUNTIME@ подставляет install.sh
+DirectoryNotEmpty=@TV_RUNTIME@/home-tv/wifi
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=multi-user.target

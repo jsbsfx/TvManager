@@ -333,6 +333,8 @@ class Lifecycle:
         rt.background_since = time.monotonic()
         rt.last_playback = "Paused" if paused else ""
         await self._set(rt, State.BACKGROUND)
+        if 0 < self.freeze_after_s <= 1:   # «сразу» — не ждать монитора
+            asyncio.get_running_loop().call_later(1.2, lambda: asyncio.ensure_future(self.freeze_idle()))
         return {"paused": paused, "muted": rt.muted_by_manager}
 
     async def show_launcher(self) -> None:
@@ -509,6 +511,17 @@ class Lifecycle:
             log.exception("адаптер %s: ошибка status", rt.manifest.adapter)
             return True  # при сомнении не закрываем
         return status.get("playback") == "Playing"
+
+    async def anything_playing(self) -> bool:
+        """Играет ли что-нибудь (на экране или в фоне) — тогда не уходить в ожидание.
+        Любой звучащий поток — тоже «играет» (Plex HTPC и Android без MPRIS)."""
+        if await audio.playing_streams():
+            return True
+        for rt in list(self.runtimes.values()):
+            if rt.state in (State.FOREGROUND, State.BACKGROUND) and not rt.manifest.kind == "service":
+                if await self._is_playing(rt):
+                    return True
+        return False
 
     async def unload_idle(self, now: float | None = None) -> list[str]:
         """Закрывает приложения, простаивающие в фоне дольше unload_after_s; Android

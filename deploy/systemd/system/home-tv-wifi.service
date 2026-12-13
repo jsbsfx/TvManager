@@ -1,0 +1,7 @@
+[Unit]
+Description=Home TV: Wi-Fi (поиск сетей, подключение, забыть сеть)
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/opt/home-tv/bin/home-tv-wifi @TV_RUNTIME@/home-tv/wifi @TV_UID@

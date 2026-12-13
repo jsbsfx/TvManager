@@ -33,7 +33,7 @@ PKGS=(
   xserver-xorg-core xserver-xorg-input-libinput xinit x11-xserver-utils x11-utils xdotool wmctrl openbox unclutter-xfixes dbus-x11
   intel-media-va-driver-non-free vainfo mesa-va-drivers mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools intel-gpu-tools
   pipewire pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth alsa-utils rtkit libglib2.0-bin
-  edid-decode libinput-tools evtest v4l-utils cec-utils inputattach bluez bluez-tools steam-devices
+  edid-decode libinput-tools evtest v4l-utils cec-utils inputattach iw bluez bluez-tools steam-devices
   fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
   python3-venv flatpak mpv scrot avahi-utils
   python3-fastapi python3-uvicorn python3-websockets python3-qrcode python3-cryptography
@@ -255,9 +255,15 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
       sed "s|@TV_RUNTIME@|$TV_RUNTIME|" "$REPO/deploy/systemd/system/$u" > "$WD_TMP"
       install_file "$WD_TMP" "/etc/systemd/system/$u" 0644
     done
+    # Wi-Fi из настроек: заявки менеджера → root-помощник (свой файл netplan, eno1 не трогает)
+    for u in home-tv-wifi.path home-tv-wifi.service; do
+      sed -e "s|@TV_RUNTIME@|$TV_RUNTIME|" -e "s|@TV_UID@|$(id -u "$TV_USER")|" \
+        "$REPO/deploy/systemd/system/$u" > "$WD_TMP"
+      install_file "$WD_TMP" "/etc/systemd/system/$u" 0644
+    done
     rm -f "$WD_TMP"
     sudo systemctl daemon-reload
-    sudo systemctl enable --now home-tv-waydroid-grant.path home-tv-waydroid-stop.path
+    sudo systemctl enable --now home-tv-waydroid-grant.path home-tv-waydroid-stop.path home-tv-wifi.path
     # Android общий для всех Android-плиток: служба home-tv-android (одно окно cage).
     # APK (TV Launcher, RuStore TV, RUTUBE, Кинопоиск, VK Видео) — каталог HOME_TV_APK_DIR;
     # тот же скрипт ставит Android часовой пояс системы

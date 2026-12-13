@@ -17,6 +17,8 @@ QML_DIR = Path(__file__).resolve().parent / "qml"
 
 def main() -> int:
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+    # обновлённые .qml не должны подменяться старыми скомпилированными копиями (~/.cache/…/qmlcache)
+    os.environ["QML_DISABLE_DISK_CACHE"] = "1"
     # Интерфейс нарисован под 1920×1080. На 1440p/4K масштаб даёт сам Qt по Xft.dpi
     # (его выставляет home_tv.display) — свой QT_SCALE_FACTOR не добавляем, иначе масштаб удвоится.
     app = QGuiApplication(sys.argv)

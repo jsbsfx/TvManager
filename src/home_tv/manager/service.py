@@ -16,7 +16,7 @@ from typing import Any
 from .. import __version__, display, protocol
 from ..config import Config
 from ..registry import Registry, is_installed
-from . import audio, devices, freeze, inputs, power, windows
+from . import audio, devices, freeze, inputs, power, wifi, windows
 from .cec import MUTE, POWER_STANDBY, POWER_TO_STANDBY, VOLUME_DOWN, VOLUME_UP, Cec
 from .adapters import get_adapter
 from .airplay_watch import AirPlayWatcher
@@ -73,6 +73,7 @@ class Manager:
         # HDMI-CEC: телевизор и приставка управляют друг другом (питание, громкость)
         self.cec = Cec(on_tv_standby=self._cec_tv_standby, on_tv_on=self._cec_tv_on)
         self._bt_scanning = False
+        self._power_key_at = 0.0
         self.standby = False   # режим ожидания: ТВ выключен, приложения спят, система — нет
         self.cec.on_wake = self._cec_wake
         self.back_hold = BackHold(self._close_hint, self.close_foreground,
@@ -257,7 +258,35 @@ class Manager:
     async def devices_state(self) -> dict:
         bt = await devices.bluetooth()
         bt["scanning"] = self._bt_scanning
-        return {"outputs": await devices.outputs(), "bluetooth": bt}
+        return {"outputs": await devices.outputs(), "bluetooth": bt, "wifi": await wifi.state()}
+
+    async def _devices_soon(self) -> None:
+        """Пока помощник Wi-Fi работает — обновлять настройки (поиск ~5 с, подключение до 25 с)."""
+        for _ in range(15):
+            await asyncio.sleep(2)
+            state = await self.devices_state()
+            await self.broadcast("devices", state)
+            if not state["wifi"].get("busy") and _ > 1:
+                return
+
+    async def wifi_watch(self, interval: float = 15.0) -> None:
+        """Кабель выключен, а Wi-Fi пропал дольше 45 с — включить кабель (не остаться без сети)."""
+        lost = 0.0
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                eth = wifi.wired()
+                if not eth or wifi.link_up(eth):
+                    lost = 0.0
+                    continue
+                st = await wifi.state()
+                lost = 0.0 if st.get("ip") else lost + interval
+                if lost >= 45:
+                    log.warning("Wi-Fi пропал при выключенном кабеле — включаю проводную сеть")
+                    wifi.ethernet(True)
+                    lost = 0.0
+            except Exception:
+                log.exception("ошибка проверки Wi-Fi")
 
     async def _bt_action(self, method: str, mac: str | None, on: bool) -> None:
         try:
@@ -355,6 +384,28 @@ class Manager:
             await power.perform("suspend", True)
         except RuntimeError as exc:
             log.warning("сон по выключению телевизора не удался: %s", exc)
+
+    def _auto_standby_s(self) -> float:
+        v = self.config.get("ui.auto_standby_min", 0)
+        return 60.0 * v if isinstance(v, int) and not isinstance(v, bool) else 0.0
+
+    async def auto_standby_loop(self, interval: float = 60.0) -> None:
+        """Ожидание по простою: давно не было ввода и ничего не играет."""
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                limit = self._auto_standby_s()
+                if limit <= 0 or self.standby:
+                    continue
+                idle = windows.user_idle_s()
+                if idle is None or idle < limit:
+                    continue
+                if await self.lifecycle.anything_playing():
+                    continue
+                log.info("нет ввода %.0f мин — режим ожидания", idle / 60)
+                await self.enter_standby(tv_off=True)
+            except Exception:
+                log.exception("ошибка автоперехода в ожидание")
 
     def _freeze_after_s(self) -> float:
         """Сон приложений в фоне (ui.freeze_after_s, секунды; 0 — выкл.)."""
@@ -499,6 +550,25 @@ class Manager:
                     raise protocol.ProtocolError("bad_params", str(exc)) from None
             asyncio.create_task(self._bt_action(method, mac, bool(params.get("on", True))))
             return {"ok": True}
+        if method in ("wifi.scan", "wifi.connect", "wifi.forget", "wifi.ethernet"):
+            try:
+                if method == "wifi.scan":
+                    wifi.scan()
+                elif method == "wifi.forget":
+                    wifi.forget()
+                elif method == "wifi.ethernet":
+                    on = params.get("on")
+                    if not isinstance(on, bool):
+                        raise ValueError("on: true/false")
+                    wifi.ethernet(on)
+                else:
+                    wifi.connect(str(params.get("ssid", "")), str(params.get("psk") or ""))
+            except ValueError as exc:
+                raise protocol.ProtocolError("bad_params", str(exc)) from None
+            except OSError as exc:
+                raise protocol.ProtocolError("wifi_failed", str(exc)) from None
+            asyncio.create_task(self._devices_soon())
+            return {"ok": True}
         if method == "volume.change":
             delta = params.get("delta", self.config.get("audio.volume_step", 5))
             if not isinstance(delta, int) or abs(delta) > 50:
@@ -507,7 +577,6 @@ class Manager:
                 # громкость телевизора по HDMI-CEC: шаг пульта = одно нажатие на пульте ТВ
                 for _ in range(max(1, abs(delta) // 5)):
                     await self.cec.tv_key(VOLUME_UP if delta > 0 else VOLUME_DOWN)
-                await self.broadcast("toast", {"message": "Громкость телевизора " + ("＋" if delta > 0 else "−")})
                 return dict(await audio.get_volume(), target="tv")
             result = await audio.change_volume(delta)
             await self.broadcast("audio", result)
@@ -522,7 +591,6 @@ class Manager:
         if method == "volume.mute":
             if self._tv_volume():
                 await self.cec.tv_key(MUTE)
-                await self.broadcast("toast", {"message": "Телевизор: без звука / со звуком"})
                 return dict(await audio.get_volume(), target="tv")
             result = await audio.toggle_mute()
             await self.broadcast("audio", result)
@@ -541,6 +609,12 @@ class Manager:
         if method == "weather.get":
             return self.weather.data
         if method == "power.key":
+            # удержание кнопки повторяет нажатие (автоповтор X) — не мигать ожиданием
+            now = time.monotonic()
+            if now - self._power_key_at < 1.5:
+                self._power_key_at = now
+                return {"action": "ignored"}
+            self._power_key_at = now
             # Кнопка Power пульта — одно нажатие: телевизор и приставка вместе.
             # Работает — ожидание (ТВ выключается по CEC, приложения засыпают);
             # в ожидании — включить ТВ на входе приставки. В режиме «глубокий сон» — сон S3.
@@ -735,6 +809,8 @@ class Manager:
         asyncio.create_task(self.weather.loop())
         asyncio.create_task(self.airplay_loop())
         asyncio.create_task(self.cec.loop())
+        asyncio.create_task(self.auto_standby_loop())
+        asyncio.create_task(self.wifi_watch())
         async with server:
             await server.serve_forever()
 

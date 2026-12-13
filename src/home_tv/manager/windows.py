@@ -94,3 +94,40 @@ async def is_fullscreen(wid: str) -> bool | None:
     if code != 0:
         return None
     return "_NET_WM_STATE_FULLSCREEN" in out
+
+
+# ---------- простой пользователя (для автоперехода в ожидание) ----------
+_xss: tuple | None = None
+
+
+def user_idle_s() -> float | None:
+    """Сколько секунд не было ввода (пульт, клавиатура, геймпад, мышь) — расширение X
+    MIT-SCREEN-SAVER через libXss. None — узнать нельзя."""
+    global _xss
+    import ctypes
+    import ctypes.util
+    try:
+        if _xss is None:
+            x11 = ctypes.cdll.LoadLibrary("libX11.so.6")
+            xss = ctypes.cdll.LoadLibrary("libXss.so.1")
+            x11.XOpenDisplay.restype = ctypes.c_void_p
+            x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            x11.XDefaultRootWindow.restype = ctypes.c_ulong
+            x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+            xss.XScreenSaverAllocInfo.restype = ctypes.c_void_p
+            xss.XScreenSaverQueryInfo.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p]
+            dpy = x11.XOpenDisplay(None)
+            if not dpy:
+                return None
+            _xss = (xss, dpy, x11.XDefaultRootWindow(dpy), xss.XScreenSaverAllocInfo())
+
+        class _Info(ctypes.Structure):
+            _fields_ = [("window", ctypes.c_ulong), ("state", ctypes.c_int), ("kind", ctypes.c_int),
+                        ("til_or_since", ctypes.c_ulong), ("idle", ctypes.c_ulong),
+                        ("eventMask", ctypes.c_ulong)]
+        xss, dpy, root, info = _xss
+        if not xss.XScreenSaverQueryInfo(dpy, root, info):
+            return None
+        return _Info.from_address(info).idle / 1000.0
+    except (OSError, AttributeError):
+        return None

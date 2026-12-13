@@ -249,6 +249,16 @@ class Bridge(QObject):
         if action in ("scan", "connect", "disconnect", "forget"):
             self._send("bt." + action, {"mac": mac} if mac else {})
 
+    @Slot(str, str, str)
+    def wifi(self, action: str, ssid: str, psk: str):
+        """action: scan | connect | forget | eth_on | eth_off. Пароль уходит только в сокет менеджера."""
+        if action in ("scan", "forget"):
+            self._send("wifi." + action)
+        elif action == "connect":
+            self._send("wifi.connect", {"ssid": ssid, "psk": psk})
+        elif action in ("eth_on", "eth_off"):
+            self._send("wifi.ethernet", {"on": action == "eth_on"})
+
     @Slot()
     def refresh(self):
         self._send("status")

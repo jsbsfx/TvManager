@@ -34,7 +34,13 @@ from .proc import run
 
 log = logging.getLogger(__name__)
 
-DEV = "/dev/cec0"
+DEV = "/dev/cec0"   # обычно; после сна адаптер переподключается и может стать cec1, cec2…
+
+
+def find_dev() -> str | None:
+    """Устройство CEC адаптера: номер меняется, когда inputattach переподключает адаптер."""
+    devs = sorted(glob.glob("/dev/cec[0-9]*"), key=lambda d: int(re.sub(r"\D", "", d) or 0))
+    return devs[-1] if devs else None
 
 # linux/cec.h
 _MSG = struct.Struct("<QQIIII16sBBBBBBBx")   # struct cec_msg (56 байт)
@@ -125,6 +131,7 @@ class Cec:
         self.on_tv_standby = on_tv_standby
         self.on_tv_on = on_tv_on   # телевизор включили (был выключен)
         self.fd: int | None = None
+        self.dev = DEV
         self.pa = 0xFFFF
         self.la = ME   # свой логический адрес: «Playback 1» (4), но если занят — 8, 9…
         self.tv_power: int | None = None   # последний ответ телевизора
@@ -142,10 +149,14 @@ class Cec:
     # ---------- настройка адаптера ----------
     async def setup(self) -> bool:
         """Зарегистрироваться на шине (нужно после подключения адаптера и после сна)."""
-        if not os.path.exists(DEV):
+        dev = find_dev()
+        if dev is None:
             return False
+        if self.fd is not None and dev != self.dev:
+            self._close()   # адаптер переподключился под другим номером
+        self.dev = dev
         edid = connected_edid()
-        argv = ["cec-ctl", "-d", DEV, "--playback", "-o", OSD_NAME]
+        argv = ["cec-ctl", "-d", dev, "--playback", "-o", OSD_NAME]
         pa = edid_phys_addr(edid.read_bytes()) if edid else None
         argv += ["--phys-addr", pa_str(pa if pa is not None else 0x1000)]
         code, _ = await run(argv, timeout=15)
@@ -153,15 +164,15 @@ class Cec:
             log.warning("CEC: cec-ctl --playback завершился с кодом %s", code)
             return False
         # логический адрес выдаёт ядро: 4, а если он занят (после сна) — 8 или 11
-        _, out = await run(["cec-ctl", "-d", DEV], timeout=10)
+        _, out = await run(["cec-ctl", "-d", dev], timeout=10)
         m = re.search(r"Logical Address\s*:\s*(\d+)", out)
         self.la = int(m.group(1)) if m else ME
         if self.fd is None:
             try:
-                self.fd = os.open(DEV, os.O_RDWR)
+                self.fd = os.open(dev, os.O_RDWR)
                 fcntl.ioctl(self.fd, CEC_S_MODE, struct.pack("<I", CEC_MODE_INITIATOR | CEC_MODE_FOLLOWER))
             except OSError as exc:
-                log.warning("CEC: %s недоступен: %s", DEV, exc)
+                log.warning("CEC: %s недоступен: %s", dev, exc)
                 self._close()
                 return False
             self._loop = asyncio.get_running_loop()
@@ -332,21 +343,25 @@ class Cec:
         """Подключение адаптера, опрос телевизора, восстановление после сна."""
         gap = _sleep_gap()
         first = True
+        woke = False   # проснулись, но адаптер ещё не вернулся — включить ТВ, когда вернётся
         while True:
             try:
-                if not self.available or self._phys_addr() == 0xFFFF:
-                    if await self.setup() and first:
-                        # старт системы или менеджера — телевизор не трогаем: после перебоя
-                        # питания приставка загрузится сама, а телевизор пусть останется выключенным
-                        self.quiet(10)
-                    first = False if self.available else first
                 now_gap = _sleep_gap()
                 if now_gap - gap > 2.0:   # система спала
                     gap = now_gap
                     log.info("CEC: пробуждение после сна")
+                    woke = True
                     await asyncio.sleep(2)
+                    self.pa = 0xFFFF   # перерегистрироваться: адаптер мог переподключиться
+                if not self.available or self._phys_addr() == 0xFFFF or find_dev() != self.dev:
                     if await self.setup():
-                        await self._after_wake()
+                        if first:
+                            # старт системы или менеджера — телевизор не трогаем: после перебоя
+                            # питания приставка загрузится сама, а телевизор пусть останется выключенным
+                            self.quiet(10)
+                        elif woke:
+                            await self._after_wake()
+                        first = woke = False
                 if self.available:
                     await self.poll_tv()
             except Exception:

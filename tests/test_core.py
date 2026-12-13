@@ -1020,3 +1020,49 @@ def test_keep_fullscreen(tmp_path, monkeypatch):
     state["fs"]["0x00000020"] = True
     asyncio.run(lc.keep_fullscreen())
     assert calls == []
+
+
+# ---------- Wi-Fi, CEC-устройство, автоожидание ----------
+def test_wifi_parse_link_and_valid():
+    from home_tv.manager import wifi
+    assert wifi.parse_link("Not connected.\n") == {}
+    st = wifi.parse_link("Connected to aa:bb:cc:dd:ee:ff (on wlp58s0)\n\tSSID: Дом\n\tsignal: -52 dBm\n")
+    assert st == {"ssid": "Дом", "signal": -52}
+    assert wifi.valid("Дом", "")
+    assert wifi.valid("net", "12345678")
+    assert not wifi.valid("net", "1234567")
+    assert not wifi.valid("", "12345678")
+    assert not wifi.valid("bad\nname", "12345678")
+    assert not wifi.valid("net", "пароль123")
+
+
+def test_wifi_helper_scan_parse():
+    import importlib.machinery, importlib.util
+    path = str(Path(__file__).resolve().parents[1] / "bin" / "home-tv-wifi")
+    loader = importlib.machinery.SourceFileLoader("home_tv_wifi_helper", path)
+    spec = importlib.util.spec_from_loader("home_tv_wifi_helper", loader)
+    h = importlib.util.module_from_spec(spec)
+    loader.exec_module(h)
+    text = ("BSS 00:11:22:33:44:55(on wlp58s0)\n\tsignal: -70.00 dBm\n\tSSID: Home\n\tRSN:\t * Version: 1\n"
+            "BSS 00:11:22:33:44:66(on wlp58s0)\n\tsignal: -50.00 dBm\n\tSSID: Home\n\tRSN:\t * Version: 1\n"
+            "BSS 00:11:22:33:44:77(on wlp58s0)\n\tsignal: -60.00 dBm\n\tSSID: \\xd0\\x94\\xd0\\xbe\\xd0\\xbc\n"
+            "BSS 00:11:22:33:44:88(on wlp58s0)\n\tsignal: -40.00 dBm\n")
+    nets = h.parse_scan(text)
+    assert [n["ssid"] for n in nets] == ["Home", "Дом"]
+    assert nets[0]["signal"] == -50.0 and nets[0]["secure"] and nets[0]["bars"] == 4
+    assert not nets[1]["secure"]
+    assert h.valid("Home", "12345678") and not h.valid("Home", "short")
+
+
+def test_cec_find_dev(monkeypatch):
+    from home_tv.manager import cec as cecmod
+    monkeypatch.setattr(cecmod.glob, "glob", lambda p: ["/dev/cec1", "/dev/cec10", "/dev/cec2"])
+    assert cecmod.find_dev() == "/dev/cec10"
+    monkeypatch.setattr(cecmod.glob, "glob", lambda p: [])
+    assert cecmod.find_dev() is None
+
+
+def test_freeze_steps_and_auto_standby_validation():
+    from home_tv import config as cfg
+    assert 1 in cfg.FREEZE_AFTER_S
+    assert cfg.AUTO_STANDBY_MIN[0] == 0 and 4320 in cfg.AUTO_STANDBY_MIN
