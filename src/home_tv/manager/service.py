@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import socket
 import stat
 import sys
@@ -26,6 +27,7 @@ from .keyhold import BackHold
 from .pointer import Pointer
 from .lifecycle import Lifecycle
 from .proc import run
+from . import weather as weathermod
 from .weather import Weather
 
 log = logging.getLogger("home_tv.manager")
@@ -75,6 +77,10 @@ class Manager:
         self.cec = Cec(on_tv_standby=self._cec_tv_standby, on_tv_on=self._cec_tv_on)
         self._bt_scanning = False
         self._power_key_at = 0.0
+        self._ha_sensors: list = []
+        self._ha_sensors_error = ""
+        self._cities: list = []
+        self._ha_busy = ""
         self._wake_tv_at = 0.0
         self.standby = False   # режим ожидания: ТВ выключен, приложения спят, система — нет
         self.cec.on_wake = self._cec_wake
@@ -261,7 +267,62 @@ class Manager:
         bt = await devices.bluetooth()
         bt["scanning"] = self._bt_scanning
         return {"outputs": await devices.outputs(), "bluetooth": bt, "wifi": await wifi.state(),
-                "audio_auto": self.config.get("ui.audio_auto", True) is not False}
+                "audio_auto": self.config.get("ui.audio_auto", True) is not False,
+                "ha": self.ha_state()}
+
+    def ha_state(self) -> dict:
+        """Home Assistant и город погоды для настроек (токен не отдаётся — только «задан»)."""
+        w = self.weather
+        return {
+            "url": w.ha_url(),
+            "has_token": bool(weathermod.load_secrets().get("home_assistant_token")),
+            "status": w.ha_status,
+            "outdoor": w.setting("ha_outdoor", "home_assistant.outdoor_entity", ""),
+            "indoor": w.setting("ha_indoor", "home_assistant.indoor_entity", ""),
+            "indoor_label": w.setting("ha_indoor_label", "home_assistant.indoor_label", "Дома"),
+            "place": w.setting("weather_place", "weather.place", ""),
+            "sensors": self._ha_sensors,
+            "sensors_error": self._ha_sensors_error,
+            "cities": self._cities,
+            "busy": self._ha_busy,
+        }
+
+    async def _weather_now(self) -> None:
+        self.weather.reset()
+        await self.broadcast("weather", await self.weather.refresh())
+        await self.broadcast("devices", await self.devices_state())
+
+    async def _ha_action(self, method: str, params: dict) -> None:
+        try:
+            if method == "ha.sensors":
+                self._ha_busy = "sensors"
+                await self.broadcast("devices", await self.devices_state())
+                token = weathermod.load_secrets().get("home_assistant_token")
+                if not token or not self.weather.ha_url():
+                    self._ha_sensors, self._ha_sensors_error = [], "сначала адрес и токен"
+                else:
+                    try:
+                        self._ha_sensors = await asyncio.to_thread(
+                            weathermod.fetch_sensors, self.weather.ha_url(), str(token))
+                        self._ha_sensors_error = "" if self._ha_sensors else "датчиков температуры нет"
+                    except Exception as exc:
+                        code = getattr(exc, "code", None)
+                        self._ha_sensors = []
+                        self._ha_sensors_error = "неверный токен" if code in (401, 403) else "нет связи с Home Assistant"
+            elif method == "weather.city":
+                self._ha_busy = "cities"
+                await self.broadcast("devices", await self.devices_state())
+                try:
+                    self._cities = await asyncio.to_thread(weathermod.geocode, str(params.get("query", "")))
+                    if not self._cities:
+                        await self.broadcast("toast", {"message": "Город не найден"})
+                except ValueError as exc:
+                    await self.broadcast("toast", {"message": str(exc)})
+                except Exception:
+                    await self.broadcast("toast", {"message": "Поиск города недоступен — нет интернета?"})
+        finally:
+            self._ha_busy = ""
+        await self.broadcast("devices", await self.devices_state())
 
     async def _audio_auto_apply(self) -> bool:
         outs = await devices.outputs()
@@ -706,6 +767,43 @@ class Manager:
                 raise protocol.ProtocolError("confirm_required", str(exc)) from None
             except (ValueError, RuntimeError) as exc:
                 raise protocol.ProtocolError("power_failed", str(exc)) from None
+            return {"ok": True}
+        if method in ("ha.set", "ha.token", "ha.sensors", "weather.city", "weather.set_city"):
+            try:
+                if method == "ha.set":
+                    key = str(params.get("key"))
+                    if key not in ("ha_url", "ha_outdoor", "ha_indoor", "ha_indoor_label"):
+                        raise ValueError("недопустимая настройка")
+                    value = params.get("value")
+                    if key == "ha_url" and isinstance(value, str):
+                        value = value.strip().rstrip("/")
+                        if value and "://" not in value:
+                            value = "http://" + value
+                        if value and not re.search(r":\d+$", value.split("://", 1)[1].split("/")[0]):
+                            value += ":8123"   # порт Home Assistant по умолчанию
+                    self.config.set_ui(key, value)
+                elif method == "ha.token":
+                    weathermod.save_token(str(params.get("token", "")))
+                    log.info("Home Assistant: токен %s", "сохранён" if params.get("token") else "удалён")
+                elif method == "weather.set_city":
+                    i = params.get("index")
+                    if not isinstance(i, int) or isinstance(i, bool) or not 0 <= i < len(self._cities):
+                        raise ValueError("нет такого города")
+                    c = self._cities[i]
+                    self.config.set_ui("weather_place", c["name"])
+                    self.config.set_ui("weather_lat", c["lat"])
+                    self.config.set_ui("weather_lon", c["lon"])
+                    self._cities = []
+                else:
+                    asyncio.create_task(self._ha_action(method, params))
+                    return {"ok": True}
+            except ValueError as exc:
+                raise protocol.ProtocolError("bad_params", str(exc)) from None
+            except OSError as exc:
+                raise protocol.ProtocolError("save_failed", str(exc)) from None
+            if method != "ha.set" or params.get("key") != "ha_indoor_label":
+                self._ha_sensors = self._ha_sensors if method == "ha.set" else []
+            asyncio.create_task(self._weather_now())
             return {"ok": True}
         if method == "weather.get":
             return self.weather.data

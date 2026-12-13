@@ -259,6 +259,28 @@ class Bridge(QObject):
         elif action in ("eth_on", "eth_off"):
             self._send("wifi.ethernet", {"on": action == "eth_on"})
 
+    @Slot(str, str)
+    def haSet(self, key: str, value: str):
+        """Home Assistant: ha_url | ha_outdoor | ha_indoor | ha_indoor_label."""
+        self._send("ha.set", {"key": key, "value": value})
+
+    @Slot(str)
+    def haToken(self, token: str):
+        """Токен уходит только в сокет менеджера (он пишет secrets.toml 0600)."""
+        self._send("ha.token", {"token": token})
+
+    @Slot()
+    def haSensors(self):
+        self._send("ha.sensors")
+
+    @Slot(str)
+    def weatherCity(self, query: str):
+        self._send("weather.city", {"query": query})
+
+    @Slot(int)
+    def weatherSetCity(self, index: int):
+        self._send("weather.set_city", {"index": index})
+
     @Slot()
     def refresh(self):
         self._send("status")

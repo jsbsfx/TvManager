@@ -392,3 +392,12 @@
   выключенном телевизоре включает его (`ui.wake_tv_on_input`).
 - Android без открытых плиток (после перезапуска менеджера процессы плиток завершаются, служба
   Android остаётся) выключается через `android_autoclose_min`, если на экране не он.
+
+## Power: только менеджер (13.12)
+- logind: `HandlePowerKey=ignore` (долгое — poweroff). Раньше короткое нажатие отдавалось logind
+  с исключением пульта по тегу udev (`TAG-="power-switch"`), но после `udevadm trigger
+  --action=change` logind снова взял пульт (липкие TAGS) и усыпил приставку в S3 одновременно с
+  включением ТВ менеджером. Теперь кнопка на корпусе — тоже через Openbox (XF86PowerOff) → менеджер.
+- Home Assistant и город погоды — из настроек лаунчера (`ui.ha_*`, `ui.weather_*` перекрывают
+  config.toml); токен — `ha.token` → secrets.toml 0600 (остальные ключи сохраняются); список
+  датчиков — `/api/states` (device_class temperature или °C/°F); город — геокодер Open-Meteo.

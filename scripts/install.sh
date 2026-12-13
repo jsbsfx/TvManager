@@ -130,8 +130,8 @@ fi
 
 # кнопка питания (пульт, HDMI-CEC при выключении телевизора) — сон; долгое нажатие — выключение
 install_file "$REPO/deploy/logind/90-home-tv-power.conf" /etc/systemd/logind.conf.d/90-home-tv-power.conf 0644
-# сон — глубокий (S3). s2idle пробовали: после пробуждения чёрный экран. Пробуждение по
-# включению телевизора — BIOS: Devices → HDMI CEC Control → Wake On TV = From S3/S4/S5
+# короткое Power — менеджеру (режим ожидания), logind его игнорирует; долгое — выключение.
+# Глубокий сон (S3) по настройке: s2idle пробовали — после пробуждения чёрный экран.
 sudo rm -f /etc/systemd/sleep.conf.d/90-home-tv.conf
 sudo systemctl kill -s HUP systemd-logind
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import os
 import tomllib
 from pathlib import Path
@@ -115,6 +116,15 @@ class Config:
             "gamepad_nav": lambda v: isinstance(v, bool),
             "wake_tv_on_input": lambda v: isinstance(v, bool),
             "sleep_mode": lambda v: v in ("standby", "suspend"),
+            # Home Assistant и погода — из настроек лаунчера (перекрывают config.toml)
+            "ha_url": lambda v: v == "" or (isinstance(v, str) and len(v) <= 200
+                                            and re.fullmatch(r"https?://[A-Za-z0-9.\-\[\]:]+(/[^\s]*)?", v) is not None),
+            "ha_outdoor": lambda v: v == "" or (isinstance(v, str) and re.fullmatch(r"[a-z_]+\.[a-z0-9_]{1,100}", v) is not None),
+            "ha_indoor": lambda v: v == "" or (isinstance(v, str) and re.fullmatch(r"[a-z_]+\.[a-z0-9_]{1,100}", v) is not None),
+            "ha_indoor_label": lambda v: isinstance(v, str) and 0 < len(v) <= 40 and v.isprintable(),
+            "weather_place": lambda v: isinstance(v, str) and 0 < len(v) <= 80 and v.isprintable(),
+            "weather_lat": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and -90 <= v <= 90,
+            "weather_lon": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and -180 <= v <= 180,
             "max_apps": lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 10,  # 0 — без ограничений
             "order": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,
             "hidden": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,

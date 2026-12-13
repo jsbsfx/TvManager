@@ -1100,3 +1100,43 @@ def test_gamepad_translate():
     assert gp.translate(p, gp.EV_ABS, gp.ABS_X, 250) == [("right", True)]
     assert gp.translate(p, gp.EV_ABS, gp.ABS_X, 190) == []     # ещё не отпущен (гистерезис)
     assert gp.translate(p, gp.EV_ABS, gp.ABS_X, 128) == [("right", False)]
+
+
+def test_ha_sensors_cities_token(tmp_path, monkeypatch):
+    from home_tv.manager import weather as w
+    states = [
+        {"entity_id": "sensor.out_t", "state": "-3.5", "attributes": {"device_class": "temperature", "unit_of_measurement": "°C", "friendly_name": "Улица"}},
+        {"entity_id": "sensor.hum", "state": "40", "attributes": {"device_class": "humidity", "unit_of_measurement": "%"}},
+        {"entity_id": "light.x", "state": "on", "attributes": {}},
+        {"entity_id": "sensor.in_t", "state": "unavailable", "attributes": {"unit_of_measurement": "°C", "friendly_name": "Гостиная"}},
+    ]
+    ss = w.parse_sensors(states)
+    assert [x["id"] for x in ss] == ["sensor.in_t", "sensor.out_t"]
+    assert ss[1]["state"] == -3.5 and ss[0]["state"] is None
+    cities = w.parse_cities({"results": [{"name": "Москва", "latitude": 55.75580, "longitude": 37.6173,
+                                          "admin1": "Московская область", "country": "Россия"}, {"name": "x"}]})
+    assert cities == [{"name": "Москва", "where": "Московская область, Россия", "lat": 55.7558, "lon": 37.6173}]
+    sec = tmp_path / "secrets.toml"
+    monkeypatch.setenv("HOME_TV_SECRETS", str(sec))
+    sec.write_text('plex_token = "abc"\n')
+    sec.chmod(0o600)
+    w.save_token("eyJ0eXAi.test-token_1")
+    assert oct(sec.stat().st_mode & 0o777) == "0o600"
+    assert w.load_secrets() == {"plex_token": "abc", "home_assistant_token": "eyJ0eXAi.test-token_1"}
+    w.save_token("")
+    assert w.load_secrets() == {"plex_token": "abc"}
+    import pytest
+    with pytest.raises(ValueError):
+        w.save_token("with space")
+
+
+def test_ha_ui_validators(tmp_path):
+    from home_tv.config import Config
+    c = Config({"ui": {}}, tmp_path / "ui.json")
+    c.set_ui("ha_url", "http://192.168.1.10:8123")
+    c.set_ui("ha_outdoor", "sensor.out_t")
+    c.set_ui("weather_lat", 55.75)
+    import pytest
+    for k, v in (("ha_url", "ftp://x"), ("ha_url", "http://a b"), ("ha_outdoor", "sensor.bad id"), ("weather_lat", 91)):
+        with pytest.raises(ValueError):
+            c.set_ui(k, v)

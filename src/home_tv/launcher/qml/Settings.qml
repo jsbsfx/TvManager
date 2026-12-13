@@ -13,11 +13,11 @@ FocusScope {
 
     function open() {
         // старые панели (Bluetooth, Wi-Fi, пароль) не должны остаться поверх
-        btPanel.opacity = 0; wifiPanel.opacity = 0; pwPanel.opacity = 0
+        btPanel.opacity = 0; wifiPanel.opacity = 0; pwPanel.opacity = 0; pickPanel.opacity = 0
         resChoice = ""; section = ""; keepIndex = 0; opacity = 1
         list.currentIndex = 0; list.forceActiveFocus(); tv.devicesRefresh()
     }
-    function close() { btPanel.opacity = 0; wifiPanel.opacity = 0; pwPanel.opacity = 0; opacity = 0; closed() }
+    function close() { btPanel.opacity = 0; wifiPanel.opacity = 0; pwPanel.opacity = 0; pickPanel.opacity = 0; opacity = 0; closed() }
 
     readonly property var ui: tv.ui
     readonly property var net: tv.status.network || {}
@@ -26,6 +26,18 @@ FocusScope {
     readonly property var outs: devs.outputs || []
     readonly property var bt: devs.bluetooth || ({ adapter: {}, devices: [] })
     readonly property var wf: devs.wifi || ({ available: false, networks: [] })
+    readonly property var ha: devs.ha || ({ sensors: [], cities: [] })
+    function sensorName(id) {
+        if (!id) return "не выбран"
+        var ss = ha.sensors || []
+        for (var i = 0; i < ss.length; i++) if (ss[i].id === id) return ss[i].name
+        return id
+    }
+    function haStatus() {
+        if (!ha.url) return "OK — указать адрес"
+        if (!ha.has_token) return "нужен токен"
+        return ha.status || "проверяю…"
+    }
     readonly property bool audioAuto: devs.audio_auto !== false
     function outputTitle() {
         var t = outs.length ? outs[0].title : "нет выхода"
@@ -104,7 +116,7 @@ FocusScope {
     property string section: ""
     property int sectionIndex: 0
     readonly property var sectionTitles: ({ screen: "Экран и плитки", sound: "Звук", network: "Сеть",
-                                            apps: "Приложения", power: "Питание и HDMI-CEC" })
+                                            apps: "Приложения", power: "Питание и HDMI-CEC", weather: "Погода и Home Assistant" })
     readonly property var rows: section === "screen" ? [
         { key: "resolution", title: "Разрешение экрана", value: resValue() },
         { key: "theme", title: "Тема", value: label({ dark: "Тёмная", light: "Светлая" }, ui.theme || "dark") },
@@ -134,6 +146,14 @@ FocusScope {
         { key: "max_apps", title: "Открытых приложений", value: maxAppsLabel(ui.max_apps) },
         { key: "keep_alive", title: "YouTube для трансляций", value: ui.keep_alive === false ? "закрывать как все" : "не закрывать" },
         { key: "gamepad_nav", title: "Геймпад как пульт", value: ui.gamepad_nav === false ? "Выкл" : "Вкл (кроме игр, Kodi, YouTube, Plex)" }
+    ] : section === "weather" ? [
+        { key: "w_city", title: "Город для погоды", value: ha.place || "OK — выбрать" },
+        { key: "ha_url", title: "Home Assistant: адрес", value: ha.url || "не указан" },
+        { key: "ha_token", title: "Токен доступа", value: ha.has_token ? "задан · OK — заменить" : "не задан · OK — ввести" },
+        { key: "ha_outdoor", title: "Датчик на улице", value: sensorName(ha.outdoor) },
+        { key: "ha_indoor", title: "Датчик в доме", value: sensorName(ha.indoor) },
+        { key: "ha_label", title: "Подпись датчика в доме", value: ha.indoor_label || "Дома" },
+        { key: "ha_status", title: "Состояние", value: haStatus() }
     ] : section === "power" ? [
         { key: "auto_standby_min", title: "Автоожидание", value: standbyLabel() },
         { key: "sleep_mode", title: "Сон приставки", value: ui.sleep_mode === "suspend" ? "Глубокий (будит смена входа HDMI)" : "Ожидание (готова сразу)" },
@@ -147,6 +167,7 @@ FocusScope {
         { key: "bluetooth", title: "Bluetooth", value: btValue() },
         { key: "sec:network", title: "Сеть и Wi-Fi", value: wf.connected ? "Wi-Fi: " + wf.connected : ((net.addresses || []).length ? "кабель" : "нет подключения") },
         { key: "sec:apps", title: "Приложения", value: "сон в фоне: " + freezeLabel() },
+        { key: "sec:weather", title: "Погода и Home Assistant", value: (ha.place || "город не выбран") + (ha.url ? " · HA: " + haStatus() : "") },
         { key: "sec:power", title: "Питание и HDMI-CEC", value: "автоожидание: " + standbyLabel() }
     ]
     function enterSection(s) { sectionIndex = list.currentIndex; section = s; keepIndex = 0; list.currentIndex = 0 }
@@ -161,7 +182,7 @@ FocusScope {
     // «Закрыть все»: пока менеджер закрывает приложения, строка показывает «закрываю…»
     property bool closing: false
     Timer { id: closingTimer; interval: 30000; onTriggered: root.closing = false }
-    Timer { interval: 4000; repeat: true; running: root.visible && root.section === "network"; onTriggered: tv.devicesRefresh() }
+    Timer { interval: 4000; repeat: true; running: root.visible && (root.section === "network" || root.section === "weather"); onTriggered: tv.devicesRefresh() }
     Connections {
         target: tv
         function onAppsChanged() { if (root.closing && root.openCount() === 0) { root.closing = false; closingTimer.stop() } }
@@ -271,6 +292,12 @@ FocusScope {
                 else if (k === "audio_output") root.cycleOutput(1)
                 else if (k === "bluetooth") btPanel.open()
                 else if (k === "wifi") wifiPanel.open()
+                else if (k === "w_city") pwPanel.openFor("city", "Город для погоды", "", 2, 80, "Найти", false)
+                else if (k === "ha_url") pwPanel.openFor("ha_url", "Адрес Home Assistant (например 192.168.1.10:8123)", root.ha.url || "", 3, 200, "Сохранить", true)
+                else if (k === "ha_token") pwPanel.openFor("ha_token", "Токен Home Assistant (Профиль → Безопасность → Долгосрочные токены)", "", 20, 4096, "Сохранить", true)
+                else if (k === "ha_label") pwPanel.openFor("ha_label", "Подпись датчика в доме", root.ha.indoor_label || "", 1, 40, "Сохранить", false)
+                else if (k === "ha_outdoor" || k === "ha_indoor") pickPanel.open(k)
+                else if (k === "ha_status") { tv.haSensors() }
                 else if (k === "network" || k === "hostname") {}
                 else if (k === "resolution") {
                     if (root.resChoice && root.resChoice !== root.resCurrent()) tv.setResolution(root.resChoice)
@@ -418,42 +445,66 @@ FocusScope {
         }
     }
 
-    // ---------- Пароль Wi-Fi: экранная клавиатура (пульт) или ввод с веб-пульта/клавиатуры ----------
+    // ---------- Ввод текста: экранная клавиатура (пульт) или ввод с веб-пульта/клавиатуры ----------
+    // Пароль Wi-Fi, адрес и токен Home Assistant, подпись, поиск города.
     FocusScope {
         id: pwPanel
         anchors.fill: parent
         visible: opacity > 0
         opacity: 0
         Behavior on opacity { NumberAnimation { duration: theme ? theme.dur : 0 } }
+        property string purpose: "wifi"
         property string ssid: ""
+        property string title: ""
         property string text: ""
+        property int minLen: 8
+        property int maxLen: 63
+        property string okLabel: "Подключить"
+        property bool ascii: true       // только латиница (пароль, адрес, токен)
+        property bool ru: false
         property bool upper: false
         property bool symbols: false
         property int r: 1
         property int c: 0
         readonly property var lower: ["1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm_.@"]
+        readonly property var lowerRu: ["1234567890", "йцукенгшщзх", "фывапролджэ", "ячсмитьбю.-"]
         readonly property var sym: ["1234567890", "!@#$%^&*()", "-_=+[]{}~`", ";:'\",.<>/?", "\\|"]
-        readonly property var special: ["⇧", "!#1", "пробел", "⌫", "Подключить"]
-        readonly property var charRows: symbols ? sym : (upper ? lower.map(function (s) { return s.toUpperCase() }) : lower)
+        readonly property var special: ascii ? ["⇧", "!#1", "пробел", "⌫", okLabel]
+                                             : ["⇧", "!#1", ru ? "EN" : "RU", "пробел", "⌫", okLabel]
+        readonly property var charRows: {
+            var base = symbols ? sym : (ru ? lowerRu : lower)
+            return (upper && !symbols) ? base.map(function (s) { return s.toUpperCase() }) : base
+        }
         readonly property int rowCount: charRows.length + 1
         function rowLen(i) { return i < charRows.length ? charRows[i].length : special.length }
-        function open(s) { ssid = s; text = ""; upper = false; symbols = false; r = 1; c = 0; opacity = 1; forceActiveFocus() }
-        function close() { opacity = 0; text = ""; wfList.forceActiveFocus() }
+        function openFor(p, t, initial, mn, mx, ok, onlyAscii) {
+            purpose = p; title = t; text = initial || ""; minLen = mn; maxLen = mx; okLabel = ok
+            ascii = onlyAscii; ru = !onlyAscii; upper = false; symbols = false; r = 1; c = 0
+            opacity = 1; forceActiveFocus()
+        }
+        function open(s) { ssid = s; openFor("wifi", "Пароль сети «" + s + "»", "", 8, 63, "Подключить", true) }
+        function back() { opacity = 0; text = ""; if (purpose === "wifi") wfList.forceActiveFocus(); else list.forceActiveFocus() }
+        function close() { back() }
+        function add(ch) { if (text.length < maxLen) text += ch }
         function press() {
-            if (r < charRows.length) { if (text.length < 63) text += charRows[r][c]; return }
+            if (r < charRows.length) { add(charRows[r][c]); return }
             var k = special[c]
             if (k === "⇧") upper = !upper
             else if (k === "!#1") { symbols = !symbols; r = Math.min(r, rowCount - 1) }
-            else if (k === "пробел") { if (text.length < 63) text += " " }
+            else if (k === "RU" || k === "EN") { ru = !ru; symbols = false }
+            else if (k === "пробел") add(" ")
             else if (k === "⌫") text = text.slice(0, -1)
             else submit()
         }
         function submit() {
-            if (text.length < 8) return
-            tv.wifi("connect", ssid, text)
-            text = ""
-            opacity = 0
-            wfList.forceActiveFocus()
+            if (text.length < minLen) return
+            var v = text
+            if (purpose === "wifi") tv.wifi("connect", ssid, v)
+            else if (purpose === "ha_url") tv.haSet("ha_url", v.trim())
+            else if (purpose === "ha_token") tv.haToken(v.trim())
+            else if (purpose === "ha_label") tv.haSet("ha_indoor_label", v.trim())
+            else if (purpose === "city") { tv.weatherCity(v.trim()); text = ""; opacity = 0; pickPanel.open("city"); return }
+            back()
         }
         function move(dr, dc) {
             if (dr !== 0) {
@@ -468,9 +519,9 @@ FocusScope {
             else if (e.key === Qt.Key_Left) move(0, -1)
             else if (e.key === Qt.Key_Right) move(0, 1)
             else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) press()
-            else if (e.key === Qt.Key_Escape || e.key === Qt.Key_Back) close()
+            else if (e.key === Qt.Key_Escape || e.key === Qt.Key_Back) back()
             else if (e.key === Qt.Key_Backspace) text = text.slice(0, -1)
-            else if (e.text && e.text.length === 1 && e.text >= " " && e.text <= "~") { if (text.length < 63) text += e.text }
+            else if (e.text && e.text.length === 1 && e.text >= " " && (!ascii || e.text <= "~")) add(e.text)
             else return
             e.accepted = true
         }
@@ -480,7 +531,7 @@ FocusScope {
             anchors.centerIn: parent
             width: 1180; height: 760; radius: 32
             color: theme.panel
-            Text { id: pwTitle; x: 56; y: 44; text: "Пароль сети «" + pwPanel.ssid + "»"; color: theme.text
+            Text { id: pwTitle; x: 56; y: 44; text: pwPanel.title; color: theme.text
                    font.pixelSize: 40; font.weight: Font.Bold; width: parent.width - 112; elide: Text.ElideRight }
             Rectangle {
                 id: pwField
@@ -491,7 +542,8 @@ FocusScope {
                        text: pwPanel.text + "▏"; color: theme.text; font.pixelSize: 36; font.family: "monospace"; elide: Text.ElideLeft }
             }
             Text { anchors { left: pwField.left; top: pwField.bottom; topMargin: 8 }
-                   text: pwPanel.text.length < 8 ? "не меньше 8 символов · можно набрать с веб-пульта" : pwPanel.text.length + " символов"
+                   text: (pwPanel.text.length < pwPanel.minLen ? "не меньше " + pwPanel.minLen + " символов · " : pwPanel.text.length + " символов · ")
+                         + (pwPanel.purpose === "ha_token" ? "токен удобнее вставить с веб-пульта (поле «Текст»)" : "можно набрать с веб-пульта")
                    color: theme.sub; font.pixelSize: 22 }
             Column {
                 anchors { horizontalCenter: parent.horizontalCenter; top: pwField.bottom; topMargin: 56 }
@@ -508,17 +560,80 @@ FocusScope {
                                 readonly property bool sp: ri >= pwPanel.charRows.length
                                 readonly property bool hl: pwPanel.r === ri && pwPanel.c === index
                                 readonly property string cap: sp ? pwPanel.special[index] : pwPanel.charRows[ri][index]
-                                width: sp ? (cap === "пробел" ? 300 : (cap === "Подключить" ? 260 : 130)) : 92
+                                width: sp ? (cap === "пробел" ? (pwPanel.ascii ? 300 : 220) : (cap === pwPanel.okLabel ? 260 : 120)) : (pwPanel.charRows[ri].length > 10 ? 84 : 92)
                                 height: 80; radius: 14
                                 color: hl ? (theme.dark ? "#f5f5f7" : "#1d1d1f")
                                           : ((cap === "⇧" && pwPanel.upper) || (cap === "!#1" && pwPanel.symbols) ? "#2563eb"
                                              : (theme.dark ? "#2a2a2e" : "#d1d5db"))
-                                opacity: cap === "Подключить" && pwPanel.text.length < 8 ? 0.5 : 1
+                                opacity: cap === pwPanel.okLabel && pwPanel.text.length < pwPanel.minLen ? 0.5 : 1
                                 Text { anchors.centerIn: parent; text: parent.cap; font.pixelSize: parent.sp ? 28 : 36
                                        color: parent.hl ? (theme.dark ? "#111" : "#fff") : theme.text }
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // ---------- Выбор из списка: датчики Home Assistant, найденные города ----------
+    FocusScope {
+        id: pickPanel
+        anchors.fill: parent
+        visible: opacity > 0
+        opacity: 0
+        Behavior on opacity { NumberAnimation { duration: theme ? theme.dur : 0 } }
+        property string purpose: ""
+        function open(p) {
+            purpose = p; opacity = 1; pkList.currentIndex = 0; pkList.forceActiveFocus()
+            if (p !== "city") tv.haSensors()
+        }
+        function close() { opacity = 0; list.forceActiveFocus() }
+        readonly property var items: purpose === "city"
+            ? (root.ha.cities || []).map(function (c) { return { title: c.name, sub: c.where } })
+            : [{ title: "— не показывать —", sub: "", id: "" }].concat((root.ha.sensors || []).map(function (x) {
+                  return { title: x.name, sub: (x.state !== null && x.state !== undefined ? x.state + " " + x.unit + " · " : "") + x.id, id: x.id } }))
+        readonly property string status: root.ha.busy === "sensors" ? "Загружаю датчики…"
+            : root.ha.busy === "cities" ? "Ищу город…"
+            : purpose === "city" ? ((root.ha.cities || []).length ? "OK — выбрать" : "Ничего не найдено — Назад, и попробуйте иначе")
+            : (root.ha.sensors_error || "Датчики температуры из Home Assistant · OK — выбрать")
+
+        Rectangle {
+            anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+            width: 860
+            color: theme.panel
+            Text { id: pkHeader; x: 64; y: 72; color: theme.text; font.pixelSize: 52; font.weight: Font.Bold
+                   text: pickPanel.purpose === "city" ? "Город" : (pickPanel.purpose === "ha_outdoor" ? "Датчик на улице" : "Датчик в доме") }
+            Text { id: pkStatus; anchors { left: pkHeader.left; right: parent.right; rightMargin: 48; top: pkHeader.bottom; topMargin: 8 }
+                   wrapMode: Text.WordWrap; font.pixelSize: 24; color: theme.sub; text: pickPanel.status }
+            ListView {
+                id: pkList
+                anchors { top: pkStatus.bottom; topMargin: 32; left: parent.left; right: parent.right; bottom: parent.bottom
+                          leftMargin: 48; rightMargin: 48; bottomMargin: 48 }
+                model: pickPanel.items
+                spacing: 10
+                clip: true
+                onModelChanged: currentIndex = Math.min(Math.max(currentIndex, 0), count - 1)
+                delegate: Rectangle {
+                    readonly property bool hl: ListView.isCurrentItem
+                    width: pkList.width; height: 96; radius: 18
+                    color: hl ? (theme.dark ? "#f5f5f7" : "#1d1d1f") : "transparent"
+                    Text { x: 28; y: 14; width: parent.width - 56; elide: Text.ElideRight; font.pixelSize: 30
+                           color: parent.hl ? (theme.dark ? "#111" : "#fff") : theme.text; text: modelData.title }
+                    Text { x: 28; y: 56; width: parent.width - 56; elide: Text.ElideRight; font.pixelSize: 20
+                           color: parent.hl ? (theme.dark ? "#444" : "#ccc") : theme.sub; text: modelData.sub }
+                }
+                Keys.onReturnPressed: activate()
+                Keys.onEnterPressed: activate()
+                Keys.onEscapePressed: pickPanel.close()
+                Keys.onBackPressed: pickPanel.close()
+                Keys.onMenuPressed: pickPanel.close()
+                function activate() {
+                    var d = pickPanel.items[currentIndex]
+                    if (!d) return
+                    if (pickPanel.purpose === "city") tv.weatherSetCity(currentIndex)
+                    else tv.haSet(pickPanel.purpose, d.id)
+                    pickPanel.close()
                 }
             }
         }
