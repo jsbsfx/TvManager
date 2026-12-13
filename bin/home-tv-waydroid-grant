@@ -20,9 +20,21 @@ for f in "$MARK"/*; do
     [ -e "$f" ] || continue
     echo "$ALL" | grep -qx "$(basename "$f")" || rm -f "$f"
 done
+# в метке — название приложения из APK (для плиток Android на выбор в настройках лаунчера)
+TV_HOME=$(getent passwd "${HOME_TV_USER:-tv}" | cut -d: -f6)
+label_of() {
+    apk=$(ls "$TV_HOME"/.local/share/waydroid/data/app/*/"$1"-*/base.apk 2>/dev/null | head -1)
+    [ -n "$apk" ] || return 0
+    aapt dump badging "$apk" 2>/dev/null | sed -n \
+        -e "s/^application-label-ru:'\(.*\)'\$/\1/p" -e "s/^application-label:'\(.*\)'\$/\1/p" | head -1 |
+        tr -d '\000-\037' | cut -c1-60
+}
 for pkg in $ALL; do
     case "$pkg" in *[!A-Za-z0-9._]*|"") continue ;; esac
-    [ -e "$MARK/$pkg" ] || touch "$MARK/$pkg"
+    if [ ! -s "$MARK/$pkg" ]; then
+        label_of "$pkg" > "$MARK/$pkg.tmp" && mv -f "$MARK/$pkg.tmp" "$MARK/$pkg"
+        chmod 0644 "$MARK/$pkg"
+    fi
 done
 
 PKGS="${*:-$ALL}"

@@ -1146,3 +1146,27 @@ def test_letters():
     from home_tv import manifest as mf
     assert mf.letters("VK Видео") == "VK" and mf.letters("Kodi") == "K" and mf.letters("") == "?"
 
+
+
+def test_android_tiles_catalog(tmp_path):
+    from home_tv import android_apps as aa
+    from home_tv.registry import Registry
+    marks = tmp_path / "marks"
+    marks.mkdir()
+    (marks / "ru.rutube.app").write_text("RUTUBE")
+    (marks / "org.example.player").write_text("Плеер Пример")
+    (marks / "bad name").write_text("x")
+    apps_dir = tmp_path / "apps" / "rutube-atv"
+    apps_dir.mkdir(parents=True)
+    src = Path(__file__).resolve().parents[1] / "apps" / "rutube-atv"
+    for f in src.iterdir():
+        (apps_dir / f.name).write_bytes(f.read_bytes())
+    assert [a["pkg"] for a in aa.installed(marks)] == ["org.example.player", "ru.rutube.app"]
+    reg = Registry([tmp_path / "apps"], android_marks=marks)
+    reg.scan()
+    ids = sorted(reg.apps)
+    assert ids == ["a-org-example-player", "rutube-atv"]     # для rutube — готовый модуль, без дубля
+    m = reg.apps["a-org-example-player"]
+    assert m.name == "Плеер Пример" and m.install.get("auto") and aa.package_of(m) == "org.example.player"
+    assert m.public()["letters"] == "П"
+    assert len(aa.tile_id("com." + "x" * 80)) <= 48

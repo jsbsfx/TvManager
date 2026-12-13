@@ -27,6 +27,18 @@ FocusScope {
     readonly property var bt: devs.bluetooth || ({ adapter: {}, devices: [] })
     readonly property var wf: devs.wifi || ({ available: false, networks: [] })
     readonly property var ha: devs.ha || ({ sensors: [], cities: [] })
+    readonly property var androidApps: devs.android_apps || []
+    function androidTilesLabel() {
+        var n = androidApps.filter(function (a) { return a.shown }).length
+        return androidApps.length ? n + " из " + androidApps.length + " · OK — выбрать" : "приложений нет"
+    }
+    function toggleAndroidTile(pkg) {
+        var sel = androidApps.filter(function (a) { return a.shown && a.pkg !== pkg }).map(function (a) { return a.pkg })
+        var was = androidApps.some(function (a) { return a.pkg === pkg && a.shown })
+        if (!was) sel.push(pkg)
+        tv.setUi("android_tiles", sel)
+        tv.devicesRefresh()
+    }
     function sensorName(id) {
         if (!id) return "не выбран"
         var ss = ha.sensors || []
@@ -146,6 +158,7 @@ FocusScope {
         { key: "hostname", title: "Имя устройства", value: net.hostname || "" },
         { key: "webremote", title: "Веб-пульт с телефона", value: "OK — показать код и QR" }
     ] : section === "apps" ? [
+        { key: "android_tiles", title: "Плитки Android", value: androidTilesLabel() },
         { key: "freeze_after_s", title: "Сон приложений в фоне", value: freezeLabel() },
         { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
         { key: "android_autoclose_min", title: "Автозакрытие Android", value: autocloseLabel(ui.android_autoclose_min === undefined ? 10 : ui.android_autoclose_min) },
@@ -305,6 +318,7 @@ FocusScope {
                 else if (k === "ha_token") pwPanel.openFor("ha_token", "Токен Home Assistant (Профиль → Безопасность → Долгосрочные токены)", "", 20, 4096, "Сохранить", true)
                 else if (k === "ha_label") pwPanel.openFor("ha_label", "Подпись датчика в доме", root.ha.indoor_label || "", 1, 40, "Сохранить", false)
                 else if (k === "ha_outdoor" || k === "ha_indoor") pickPanel.open(k)
+                else if (k === "android_tiles") pickPanel.open("android")
                 else if (k === "ha_status") { tv.haSensors() }
                 else if (k === "network" || k === "hostname") {}
                 else if (k === "resolution") {
@@ -594,15 +608,19 @@ FocusScope {
         property string purpose: ""
         function open(p) {
             purpose = p; opacity = 1; pkList.currentIndex = 0; pkList.forceActiveFocus()
-            if (p !== "city") tv.haSensors()
+            if (p === "ha_outdoor" || p === "ha_indoor") tv.haSensors()
+            else tv.devicesRefresh()
         }
         function close() { opacity = 0; list.forceActiveFocus() }
-        readonly property var items: purpose === "city"
+        readonly property var items: purpose === "android"
+            ? root.androidApps.map(function (a) { return { title: (a.shown ? "✓  " : "      ") + a.label, sub: a.pkg, id: a.pkg } })
+            : purpose === "city"
             ? (root.ha.cities || []).map(function (c) { return { title: c.name, sub: c.where } })
             : [{ title: "— не показывать —", sub: "", id: "" }].concat((root.ha.sensors || []).map(function (x) {
                   return { title: x.name, sub: (x.state !== null && x.state !== undefined ? x.state + " " + x.unit + " · " : "") + x.id, id: x.id } }))
         readonly property string status: root.ha.busy === "sensors" ? "Загружаю датчики…"
             : root.ha.busy === "cities" ? "Ищу город…"
+            : purpose === "android" ? (root.androidApps.length ? "OK — показать / убрать плитку · Назад — готово" : "В Android нет установленных приложений")
             : purpose === "city" ? ((root.ha.cities || []).length ? "OK — выбрать" : "Ничего не найдено — Назад, и попробуйте иначе")
             : (root.ha.sensors_error || "Датчики температуры из Home Assistant · OK — выбрать")
 
@@ -611,7 +629,7 @@ FocusScope {
             width: 860
             color: theme.panel
             Text { id: pkHeader; x: 64; y: 72; color: theme.text; font.pixelSize: 52; font.weight: Font.Bold
-                   text: pickPanel.purpose === "city" ? "Город" : (pickPanel.purpose === "ha_outdoor" ? "Датчик на улице" : "Датчик в доме") }
+                   text: pickPanel.purpose === "android" ? "Плитки Android" : pickPanel.purpose === "city" ? "Город" : (pickPanel.purpose === "ha_outdoor" ? "Датчик на улице" : "Датчик в доме") }
             Text { id: pkStatus; anchors { left: pkHeader.left; right: parent.right; rightMargin: 48; top: pkHeader.bottom; topMargin: 8 }
                    wrapMode: Text.WordWrap; font.pixelSize: 24; color: theme.sub; text: pickPanel.status }
             ListView {
@@ -639,6 +657,7 @@ FocusScope {
                 function activate() {
                     var d = pickPanel.items[currentIndex]
                     if (!d) return
+                    if (pickPanel.purpose === "android") { root.toggleAndroidTile(d.id); return }   // список остаётся открытым
                     if (pickPanel.purpose === "city") tv.weatherSetCity(currentIndex)
                     else tv.haSet(pickPanel.purpose, d.id)
                     pickPanel.close()

@@ -130,6 +130,8 @@ class Config:
             "weather_lon": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and -180 <= v <= 180,
             "max_apps": lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 10,  # 0 — без ограничений
             "order": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,
+            "android_tiles": lambda v: isinstance(v, list) and len(v) <= 200 and all(
+                isinstance(x, str) and re.fullmatch(r"[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+", x) for x in v),
             "hidden": lambda v: isinstance(v, list) and all(isinstance(x, str) and len(x) < 64 for x in v) and len(v) < 200,
         }
         check = allowed.get(key)

@@ -16,6 +16,7 @@ from typing import Any
 
 from .. import __version__, display, protocol
 from ..config import Config
+from .. import android_apps
 from ..registry import Registry, is_installed
 from . import apk, audio, devices, freeze, inputs, power, wifi, windows
 from .gamepad import Gamepads
@@ -53,7 +54,8 @@ def android_front(package: str, proc: Path = Path("/proc")) -> bool:
 class Manager:
     def __init__(self, config: Config):
         self.config = config
-        self.registry = Registry([Path(p).expanduser() for p in config.get("apps.dirs", [])])
+        self.registry = Registry([Path(p).expanduser() for p in config.get("apps.dirs", [])],
+                                 android_marks=android_apps.MARKS)
         self.registry.scan()
         self.clients: set[asyncio.StreamWriter] = set()
         self.lifecycle = Lifecycle(
@@ -269,7 +271,7 @@ class Manager:
         bt["scanning"] = self._bt_scanning
         return {"outputs": await devices.outputs(), "bluetooth": bt, "wifi": await wifi.state(),
                 "audio_auto": self.config.get("ui.audio_auto", True) is not False,
-                "ha": self.ha_state()}
+                "ha": self.ha_state(), "android_apps": self.android_state()}
 
     def ha_state(self) -> dict:
         """Home Assistant и город погоды для настроек (токен не отдаётся — только «задан»)."""
@@ -660,9 +662,14 @@ class Manager:
         """Установили/удалили приложение (в т.ч. в Android — метки появляются позже) —
         лаунчер перечитывает список, иначе плитка так и остаётся «не установлено»."""
         seen = self._installed_set()
+        self._android_marks = frozenset(a["pkg"] for a in android_apps.installed())
         while True:
             await asyncio.sleep(interval)
             try:
+                marks = frozenset(a["pkg"] for a in android_apps.installed())
+                if marks != self._android_marks:   # поставили/удалили Android-приложение
+                    self._android_marks = marks
+                    self.registry.scan()
                 now = self._installed_set()
             except Exception:
                 log.exception("проверка установленных приложений")
@@ -671,11 +678,26 @@ class Manager:
                 seen = now
                 await self.broadcast("apps.changed", {})
 
+    def _android_visible(self, m) -> bool:
+        """Плитки Android: ui.android_tiles — выбранные пакеты; без настройки — готовые модули."""
+        pkg = android_apps.package_of(m)
+        if not pkg:
+            return True
+        sel = self.config.get("ui.android_tiles")
+        if isinstance(sel, list):
+            return pkg in sel
+        return not m.install.get("auto")
+
+    def android_state(self) -> list[dict]:
+        """Установленные Android-приложения и показаны ли их плитки (для настроек)."""
+        shown = {android_apps.package_of(m) for m in self.registry.apps.values() if self._android_visible(m)}
+        return [dict(a, shown=a["pkg"] in shown) for a in android_apps.installed()]
+
     def apps_list(self) -> list[dict]:
         order = self.config.get("ui.order", [])
         hidden = self.config.get("ui.hidden", [])
         items = []
-        apps = self.registry.ordered(order, hidden)
+        apps = [m for m in self.registry.ordered(order, hidden) if self._android_visible(m)]
         # плитка «Android» всегда последней — при любой перестановке плиток
         apps = [m for m in apps if m.id != ANDROID_TILE] + [m for m in apps if m.id == ANDROID_TILE]
         for m in apps:
@@ -938,7 +960,7 @@ class Manager:
             except ValueError as exc:
                 raise protocol.ProtocolError("bad_params", str(exc)) from None
             await self.broadcast("ui.changed", self.config.get("ui", {}))
-            if params.get("key") in ("order", "hidden"):
+            if params.get("key") in ("order", "hidden", "android_tiles"):
                 await self.broadcast("apps.changed", {})
             if params.get("key") == "autoclose_min":
                 self.lifecycle.unload_after_s = self._autoclose_s()

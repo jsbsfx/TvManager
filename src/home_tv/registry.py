@@ -11,6 +11,7 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import android_apps
 from .manifest import Manifest, ManifestError, load_manifest
 
 log = logging.getLogger(__name__)
@@ -21,6 +22,7 @@ class Registry:
     dirs: list[Path]
     apps: dict[str, Manifest] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)
+    android_marks: Path | None = None   # каталог отметок Android-приложений (менеджер: android_apps.MARKS)
 
     def scan(self) -> None:
         apps: dict[str, Manifest] = {}
@@ -43,6 +45,17 @@ class Registry:
                     log.info("модуль %s: неизвестные возможности %s помечены неподдерживаемыми",
                              manifest.id, manifest.unknown_capabilities)
                 apps[manifest.id] = manifest  # поздний каталог перекрывает ранний
+        # плитки для установленных Android-приложений без своего модуля (показ — по выбору)
+        claimed = {android_apps.package_of(m) for m in apps.values()} - {""}
+        for item in (android_apps.installed(self.android_marks) if self.android_marks else []):
+            if item["pkg"] in claimed:
+                continue
+            try:
+                m = android_apps.synth(item["pkg"], item["label"], self.dirs[0].expanduser())
+            except ManifestError as exc:
+                errors[item["pkg"]] = str(exc)
+                continue
+            apps.setdefault(m.id, m)
         self.apps = apps
         self.errors = errors
 
