@@ -44,11 +44,11 @@ FocusScope {
                 Rectangle {
                     width: 200; height: 200; radius: 100
                     anchors.horizontalCenter: parent.horizontalCenter
-                    color: parent.hl ? (root.armed === modelData.action ? "#dc2626" : "white") : Qt.rgba(1, 1, 1, 0.12)
+                    color: parent.hl ? (root.armed === modelData.action ? "#dc2626" : theme.hl) : Qt.rgba(1, 1, 1, 0.12)
                     scale: parent.hl ? 1.1 : 1.0
                     Behavior on scale { NumberAnimation { duration: theme.dur } }
                     GlyphIcon { anchors.centerIn: parent; kind: modelData.glyph; size: 96
-                                color: parent.parent.hl && root.armed !== modelData.action ? "#111" : "white" }
+                                color: parent.parent.hl && root.armed !== modelData.action ? theme.hlText : "white" }
                 }
                 Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.title
                        color: "white"; font.pixelSize: 30 }

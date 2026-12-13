@@ -21,6 +21,7 @@ class Bridge(QObject):
     showLauncher = Signal()
     audioEvent = Signal()
     weatherChanged = Signal()
+    screensaver = Signal(bool)
     pairingShow = Signal("QVariantMap")
     pairingHide = Signal()
     menuKey = Signal()
@@ -178,6 +179,8 @@ class Bridge(QObject):
         elif name == "weather":
             self._weather = data
             self.weatherChanged.emit()
+        elif name == "screensaver":
+            self.screensaver.emit(bool(data.get("on")))
         elif name == "toast":
             self.toast.emit(str(data.get("message", ""))[:200])
         elif name == "toast.hide":

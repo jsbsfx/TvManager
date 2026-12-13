@@ -58,6 +58,7 @@ def default_path() -> Path:
 
 AUTOCLOSE_MIN = (0, 5, 10, 15, 30, 60, 120)  # 0 — не закрывать
 FREEZE_AFTER_S = (0, 1, 5, 10, 30, 60)  # сон приложений в фоне, секунды; 0 — выкл., 1 — сразу
+THEMES = ("dark", "oled", "graphite", "midnight", "nord", "forest", "sunset", "light", "sand", "lavender")
 AUTO_STANDBY_MIN = (0, 60, 180, 1440, 2880, 4320)  # ожидание при простое; 0 — нет
 
 
@@ -95,7 +96,10 @@ class Config:
 
     def set_ui(self, key: str, value: Any) -> None:
         allowed = {
-            "theme": lambda v: v in ("dark", "light"),
+            "theme": lambda v: v in THEMES,
+            "tile_shape": lambda v: v in ("rounded", "square", "soft"),
+            "tile_style": lambda v: v in ("glyph", "logo"),
+            "screensaver_min": lambda v: v in (0, 5, 10, 30) and not isinstance(v, bool),
             "animations": lambda v: v in ("full", "reduced", "off"),
             "show_clock": lambda v: isinstance(v, bool),
             "parallax": lambda v: isinstance(v, bool),

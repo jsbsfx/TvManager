@@ -401,3 +401,13 @@
 - Home Assistant и город погоды — из настроек лаунчера (`ui.ha_*`, `ui.weather_*` перекрывают
   config.toml); токен — `ha.token` → secrets.toml 0600 (остальные ключи сохраняются); список
   датчиков — `/api/states` (device_class temperature или °C/°F); город — геокодер Open-Meteo.
+
+## Темы, логотипы, заставка (13.12)
+- Темы — палитры в `Main.qml` (`theme.palettes`): фон, текст, панель, цвет выделения (`hl`) и
+  текста на нём; `ui.tile_shape` — радиус плиток. Цвета выделения больше не зашиты в Settings.qml.
+- Логотипы (`ui.tile_style = "logo"`): Flatpak — `/var/lib/flatpak/exports/share/icons/hicolor`;
+  Android — `bin/home-tv-android-icons` (root, из `home-tv-waydroid-grant`) достаёт растровый
+  значок из APK (`aapt dump badging` → ресурс → `aapt2 dump resources` → наибольшая плотность),
+  в `/var/lib/home-tv/icons`. WebP — `qt6-image-formats-plugins`. Без значка — буквы (`letters`).
+- Заставка (`ui.screensaver_min`): менеджер шлёт `screensaver` при простое X, лаунчере на экране
+  и тишине; блок часов/погоды переезжает раз в 20 с (OLED). Любая кнопка только убирает её.

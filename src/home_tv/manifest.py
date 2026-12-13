@@ -61,10 +61,57 @@ class Manifest:
             "capabilities": self.capabilities,
             "input_profile": self.input_profile,
             "icon": str(self.icon) if self.icon else "",
+            "logo": logo_path(self.launch),
+            "letters": letters(self.name),
             "colors": self.colors,
             "tagline": self.tagline,
             "install_hint": self.install.get("hint", ""),
         }
+
+
+# ---------- родные значки приложений (режим «логотипы») ----------
+FLATPAK_ICONS = [Path("/var/lib/flatpak/exports/share/icons/hicolor"),
+                 Path.home() / ".local/share/flatpak/exports/share/icons/hicolor"]
+ANDROID_ICONS = Path("/var/lib/home-tv/icons")
+_FLATPAK_ID = re.compile(r"^[A-Za-z][\w-]*(\.[\w-]+){2,}$")
+
+
+def launch_target(argv: list[str]) -> tuple[str, str]:
+    """("flatpak", id) | ("android", пакет) | ("", "") по командной строке запуска."""
+    if argv and argv[0].endswith("home-tv-waydroid") and len(argv) > 1:
+        return "android", argv[1]
+    if argv and argv[0] == "flatpak" and "run" in argv:
+        ids = [a for a in argv[argv.index("run") + 1:] if not a.startswith("-") and _FLATPAK_ID.match(a)]
+        if ids:
+            return "flatpak", ids[0]
+    return "", ""
+
+
+def logo_path(argv: list[str]) -> str:
+    kind, ident = launch_target(argv)
+    if kind == "flatpak":
+        for base in FLATPAK_ICONS:
+            for sub, ext in (("scalable", "svg"), ("512x512", "png"), ("256x256", "png"), ("128x128", "png")):
+                p = base / sub / "apps" / f"{ident}.{ext}"
+                if p.is_file():
+                    return str(p)
+    elif kind == "android":
+        for ext in ("png", "webp"):
+            p = ANDROID_ICONS / f"{ident}.{ext}"
+            if p.is_file():
+                return str(p)
+    return ""
+
+
+def letters(name: str) -> str:
+    """Буквы для плитки без значка: «VK Видео» → «VK», «Kodi» → «K»."""
+    words = name.split()
+    if not words:
+        return "?"
+    first = words[0]
+    if 1 < len(first) <= 3 and first.isupper():
+        return first
+    return first[0].upper()
 
 
 def _req(data: dict[str, Any], key: str, typ: type | tuple[type, ...]) -> Any:

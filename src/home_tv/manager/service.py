@@ -546,6 +546,24 @@ class Manager:
         v = self.config.get("ui.auto_standby_min", 0)
         return 60.0 * v if isinstance(v, int) and not isinstance(v, bool) else 0.0
 
+    async def screensaver_loop(self, interval: float = 5.0) -> None:
+        """Заставка лаунчера: на экране лаунчер, нет ввода N минут, ничего не играет."""
+        shown = False
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                v = self.config.get("ui.screensaver_min", 0)
+                limit = 60.0 * v if isinstance(v, int) and not isinstance(v, bool) else 0.0
+                idle = windows.user_idle_s()
+                want = (limit > 0 and not self.standby and self.lifecycle.foreground is None
+                        and idle is not None and idle >= limit and not await self.lifecycle.anything_playing())
+                if want != shown and (want or (idle is not None and idle < interval * 2) or limit <= 0
+                                      or self.lifecycle.foreground is not None):
+                    shown = want
+                    await self.broadcast("screensaver", {"on": shown})
+            except Exception:
+                log.exception("ошибка заставки")
+
     async def auto_standby_loop(self, interval: float = 60.0) -> None:
         """Ожидание по простою: давно не было ввода и ничего не играет."""
         while True:
@@ -1010,6 +1028,7 @@ class Manager:
         asyncio.create_task(self.airplay_loop())
         asyncio.create_task(self.cec.loop())
         asyncio.create_task(self.auto_standby_loop())
+        asyncio.create_task(self.screensaver_loop())
         asyncio.create_task(self.wifi_watch())
         asyncio.create_task(self.audio_auto_loop())
         asyncio.create_task(self.input_wake_loop())

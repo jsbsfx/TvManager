@@ -1,0 +1,118 @@
+#!/usr/bin/python3 -I
+"""Home TV: значки установленных Android-приложений для режима «логотипы» на плитках (root).
+
+    home-tv-android-icons <пользователь tv> [пакет...]
+
+Значок берётся из самого APK (Waydroid: ~tv/.local/share/waydroid/data/app/*/<пакет>-*/base.apk):
+ресурс значка из `aapt dump badging`, по нему в `aapt2 dump resources` — растровый файл
+наибольшей плотности (адаптивные XML-значки не рисуем). Результат —
+/var/lib/home-tv/icons/<пакет>.png|webp (0644). Ничего не скачивается.
+"""
+
+import glob
+import os
+import pwd
+import re
+import subprocess
+import sys
+import zipfile
+
+OUT = "/var/lib/home-tv/icons"
+DENSITY = {"xxxhdpi": 6, "xxhdpi": 5, "xhdpi": 4, "hdpi": 3, "tvdpi": 2.5, "mdpi": 2, "ldpi": 1, "": 0}
+MAX_ICON = 2 * 1024 * 1024
+PKG_RE = re.compile(r"^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$")
+
+
+def run(*argv):
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=60, errors="replace").stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def parse_blocks(dump):
+    """aapt2 dump resources → {имя ресурса: [(плотность, файл)]}."""
+    blocks, cur = {}, None
+    for line in dump.splitlines():
+        m = re.match(r"\s*resource 0x[0-9a-f]+ (\S+)", line)
+        if m:
+            cur = blocks.setdefault(m.group(1), [])
+            continue
+        m = re.match(r"\s*\(([^)]*)\) \(file\) (\S+)", line)
+        if m and cur is not None:
+            cur.append((m.group(1), m.group(2)))
+    return blocks
+
+
+def best_bitmap(files):
+    def score(item):
+        cfg = item[0].split("-")
+        return max((DENSITY.get(c, 0) for c in cfg), default=0)
+    bitmaps = [f for f in files if re.search(r"\.(png|webp)$", f[1])]
+    return max(bitmaps, key=score)[1] if bitmaps else None
+
+
+def pick_icon(badging, blocks):
+    m = re.search(r"^application: .*?icon='([^']+)'", badging, re.M)
+    icon = m.group(1) if m else ""
+    # ресурс, в который входит файл значка из badging (имена файлов бывают обфусцированы)
+    for name, files in blocks.items():
+        if icon and any(f == icon for _, f in files):
+            got = best_bitmap(files)
+            if got:
+                return got
+            base = name
+            for alt in (base + "_round", base.replace("mipmap/", "drawable/")):
+                if alt in blocks and best_bitmap(blocks[alt]):
+                    return best_bitmap(blocks[alt])
+    for name in ("mipmap/ic_launcher", "mipmap/ic_launcher_round", "drawable/ic_launcher"):
+        if name in blocks and best_bitmap(blocks[name]):
+            return best_bitmap(blocks[name])
+    return None
+
+
+def extract(apk, pkg):
+    blocks = parse_blocks(run("aapt2", "dump", "resources", apk))
+    entry = pick_icon(run("aapt", "dump", "badging", apk), blocks)
+    if not entry:
+        return None
+    ext = entry.rsplit(".", 1)[1]
+    with zipfile.ZipFile(apk) as z:
+        info = z.getinfo(entry)
+        if info.file_size > MAX_ICON:
+            return None
+        data = z.read(entry)
+    os.makedirs(OUT, mode=0o755, exist_ok=True)
+    for old in glob.glob(f"{OUT}/{pkg}.*"):
+        os.unlink(old)
+    path = f"{OUT}/{pkg}.{ext}"
+    with open(path + ".tmp", "wb") as f:
+        f.write(data)
+    os.chmod(path + ".tmp", 0o644)
+    os.replace(path + ".tmp", path)
+    return path
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit("usage: home-tv-android-icons <пользователь> [пакет...]")
+    home = pwd.getpwnam(sys.argv[1]).pw_dir
+    apps = os.path.join(home, ".local/share/waydroid/data/app")
+    # каталог «<пакет>-<хэш>»: в имени пакета дефиса не бывает, в хэше — бывает
+    pkgs = sys.argv[2:] or sorted({os.path.basename(os.path.dirname(a)).split("-", 1)[0]
+                                   for a in glob.glob(f"{apps}/*/*/base.apk")})
+    for pkg in pkgs:
+        if not PKG_RE.match(pkg):
+            continue
+        apks = glob.glob(f"{apps}/*/{pkg}-*/base.apk")
+        if not apks:
+            continue
+        try:
+            path = extract(apks[0], pkg)
+            print(f"{pkg}: {path or 'растрового значка нет'}")
+        except (OSError, KeyError, zipfile.BadZipFile) as exc:
+            print(f"{pkg}: ошибка {type(exc).__name__}")
+
+
+if __name__ == "__main__":
+    main()

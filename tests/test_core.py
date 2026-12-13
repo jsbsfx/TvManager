@@ -1140,3 +1140,37 @@ def test_ha_ui_validators(tmp_path):
     for k, v in (("ha_url", "ftp://x"), ("ha_url", "http://a b"), ("ha_outdoor", "sensor.bad id"), ("weather_lat", 91)):
         with pytest.raises(ValueError):
             c.set_ui(k, v)
+
+
+def test_logo_and_letters(tmp_path, monkeypatch):
+    from home_tv import manifest as mf
+    assert mf.letters("VK Видео") == "VK" and mf.letters("Kodi") == "K" and mf.letters("") == "?"
+    assert mf.launch_target(["flatpak", "run", "--command=x", "tv.plex.PlexHTPC"]) == ("flatpak", "tv.plex.PlexHTPC")
+    assert mf.launch_target(["/opt/home-tv/bin/home-tv-waydroid", "com.vk.tv"]) == ("android", "com.vk.tv")
+    assert mf.launch_target(["/opt/home-tv/bin/home-tv-chromium-app", "lampa"]) == ("", "")
+    icons = tmp_path / "hicolor" / "scalable" / "apps"
+    icons.mkdir(parents=True)
+    (icons / "tv.kodi.Kodi.svg").write_text("<svg/>")
+    monkeypatch.setattr(mf, "FLATPAK_ICONS", [tmp_path / "hicolor"])
+    monkeypatch.setattr(mf, "ANDROID_ICONS", tmp_path / "android")
+    assert mf.logo_path(["flatpak", "run", "tv.kodi.Kodi"]).endswith("tv.kodi.Kodi.svg")
+    (tmp_path / "android").mkdir()
+    (tmp_path / "android" / "com.vk.tv.webp").write_bytes(b"x")
+    assert mf.logo_path(["/x/home-tv-waydroid", "com.vk.tv"]).endswith("com.vk.tv.webp")
+    assert mf.logo_path(["/x/home-tv-waydroid", "ru.none"]) == ""
+
+
+def test_android_icon_pick():
+    import importlib.machinery, importlib.util
+    path = str(Path(__file__).resolve().parents[1] / "bin" / "home-tv-android-icons")
+    loader = importlib.machinery.SourceFileLoader("home_tv_android_icons", path)
+    spec = importlib.util.spec_from_loader("home_tv_android_icons", loader)
+    h = importlib.util.module_from_spec(spec)
+    loader.exec_module(h)
+    dump = ("    resource 0x7f110001 mipmap/ic_launcher\n"
+            "      (mdpi) (file) res/d2.webp\n      (xxxhdpi) (file) res/sK.webp\n"
+            "      (anydpi-v26) (file) res/BW.xml type=XML\n"
+            "    resource 0x7f110002 mipmap/other\n      () (file) res/o.png\n")
+    blocks = h.parse_blocks(dump)
+    assert h.pick_icon("application: label='X' icon='res/BW.xml'\n", blocks) == "res/sK.webp"
+    assert h.pick_icon("application: label='X' icon='res/zz.xml'\n", blocks) == "res/sK.webp"   # запасной: ic_launcher

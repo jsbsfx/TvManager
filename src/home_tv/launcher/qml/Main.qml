@@ -11,16 +11,36 @@ Window {
     flags: Qt.FramelessWindowHint
     color: theme.bg
 
-    // ---------- тема ----------
+    // ---------- тема: палитра (ui.theme), форма плиток (ui.tile_shape) ----------
     QtObject {
         id: theme
-        readonly property bool dark: (tv.ui.theme || "dark") !== "light"
-        readonly property color bg: dark ? "#0b0b10" : "#eceef3"
-        readonly property color text: dark ? "#f5f5f7" : "#1d1d1f"
-        readonly property color sub: dark ? "#a1a1aa" : "#52525b"
-        readonly property color panel: dark ? Qt.rgba(0.11, 0.11, 0.14, 0.92) : Qt.rgba(1, 1, 1, 0.94)
+        // bg/bg2 — фон и низ градиента, hl — выделение (строка настроек, кнопка), hlText/hlSub — текст на нём
+        readonly property var palettes: ({
+            dark:     { dark: true,  bg: "#0b0b10", bg2: "#050507", text: "#f5f5f7", sub: "#a1a1aa", panel: [0.11, 0.11, 0.14], hl: "#f5f5f7", hlText: "#111111", hlSub: "#333333" },
+            oled:     { dark: true,  bg: "#000000", bg2: "#000000", text: "#f5f5f7", sub: "#9a9aa2", panel: [0.05, 0.05, 0.06], hl: "#f5f5f7", hlText: "#000000", hlSub: "#333333" },
+            graphite: { dark: true,  bg: "#1a1b1e", bg2: "#111214", text: "#ececec", sub: "#9a9ca3", panel: [0.15, 0.15, 0.17], hl: "#d4d4d8", hlText: "#18181b", hlSub: "#3f3f46" },
+            midnight: { dark: true,  bg: "#0a1024", bg2: "#050816", text: "#e8eeff", sub: "#93a3c8", panel: [0.08, 0.11, 0.22], hl: "#7aa2ff", hlText: "#050816", hlSub: "#1b2a55" },
+            nord:     { dark: true,  bg: "#2e3440", bg2: "#242933", text: "#eceff4", sub: "#a3adc2", panel: [0.23, 0.26, 0.32], hl: "#88c0d0", hlText: "#2e3440", hlSub: "#3b4252" },
+            forest:   { dark: true,  bg: "#0b1712", bg2: "#06100b", text: "#e9f5ee", sub: "#94b8a3", panel: [0.07, 0.14, 0.10], hl: "#4ade80", hlText: "#052e16", hlSub: "#14532d" },
+            sunset:   { dark: true,  bg: "#1a0d14", bg2: "#0e060a", text: "#fff1ec", sub: "#c9a3a0", panel: [0.17, 0.08, 0.11], hl: "#fb923c", hlText: "#2a0f05", hlSub: "#7c2d12" },
+            light:    { dark: false, bg: "#eceef3", bg2: "#dfe2ea", text: "#1d1d1f", sub: "#52525b", panel: [1.0, 1.0, 1.0],    hl: "#1d1d1f", hlText: "#ffffff", hlSub: "#dddddd" },
+            sand:     { dark: false, bg: "#f3ece2", bg2: "#e8dccb", text: "#2b2118", sub: "#6b5a48", panel: [1.0, 0.98, 0.95], hl: "#8a5a2b", hlText: "#ffffff", hlSub: "#f1dfc7" },
+            lavender: { dark: false, bg: "#eeeaf7", bg2: "#e0d9f0", text: "#1f1a2e", sub: "#5b5275", panel: [1.0, 1.0, 1.0],    hl: "#6d4bd1", hlText: "#ffffff", hlSub: "#e3dbff" }
+        })
+        readonly property var p: palettes[tv.ui.theme || "dark"] || palettes.dark
+        readonly property bool dark: p.dark
+        readonly property color bg: p.bg
+        readonly property color bg2: p.bg2
+        readonly property color text: p.text
+        readonly property color sub: p.sub
+        readonly property color panel: Qt.rgba(p.panel[0], p.panel[1], p.panel[2], dark ? 0.93 : 0.95)
         readonly property color chip: dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.07)
-        readonly property color accent: "#ffffff"
+        readonly property color hl: p.hl
+        readonly property color hlText: p.hlText
+        readonly property color hlSub: p.hlSub
+        readonly property color accent: p.hl
+        readonly property color osd: Qt.rgba(p.panel[0], p.panel[1], p.panel[2], 1)
+        readonly property int tileRadius: ({ square: 6, rounded: 20, soft: 36 })[tv.ui.tile_shape || "rounded"] || 20
         readonly property int dur: tv.ui.animations === "off" ? 0 : (tv.ui.animations === "reduced" ? 90 : 200)
     }
 
@@ -54,7 +74,7 @@ Window {
     readonly property int gridTop: cols === 4 ? 430 : 500
     readonly property int currentRow: Math.floor(Math.max(0, grid.currentIndex) / grid.columns)
     // низ выбранного ряда на экране (плитка в фокусе увеличена на 12 %, плюс подпись под плиткой)
-    readonly property bool labelsBelow: tv.ui.tile_labels === "below"
+    readonly property bool labelsBelow: tv.ui.tile_labels === "below" || (tv.ui.tile_style === "logo" && tv.ui.tile_labels !== false)
     readonly property real rowBottom: gridTop + currentRow * grid.cellHeight + 30
                                       + 180 * tileK * 1.06 + (labelsBelow ? 50 * tileK : 0)
     // Ряд ниже второго — сдвиг по рядам; если выбранный ряд всё равно упирается в низ экрана — ещё выше
@@ -90,7 +110,7 @@ Window {
             anchors.fill: parent
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Qt.tint(theme.bg, Qt.rgba(0, 0, 0, 0)) }
-                GradientStop { position: 1.0; color: theme.dark ? "#050507" : "#dfe2ea" }
+                GradientStop { position: 1.0; color: theme.bg2 }
             }
         }
         Shape {
@@ -245,7 +265,7 @@ Window {
                         anchors.centerIn: parent
                         kind: modelData.kind
                         size: 32
-                        color: topBtn.hl ? "#111" : theme.text
+                        color: topBtn.hl ? theme.hlText : theme.text
                     }
                 }
             }
@@ -276,8 +296,10 @@ Window {
                 id: tile
                 app: modelData
                 k: win.tileK
-                showLabel: tv.ui.tile_labels === true || tv.ui.tile_labels === undefined
-                labelBelow: tv.ui.tile_labels === "below"
+                logoMode: tv.ui.tile_style === "logo"
+                // в режиме логотипов подпись — под плиткой (если подписи не скрыты)
+                showLabel: !logoMode && (tv.ui.tile_labels === true || tv.ui.tile_labels === undefined)
+                labelBelow: tv.ui.tile_labels === "below" || (logoMode && tv.ui.tile_labels !== false)
                 launching: win.launchingId === modelData.id || modelData.state === "starting"
                 x: 22; y: 30
                 focused: zone === "grid" && index === grid.currentIndex
@@ -286,6 +308,8 @@ Window {
                 parallax: tv.ui.parallax !== false && theme.dur > 0
                 tiltX: win.tilt
                 dark: theme.dark
+                radius: theme.tileRadius
+                ring: theme.hl
             }
         }
 
@@ -336,6 +360,21 @@ Window {
             tv.launch(app.id)
         }
         Component.onCompleted: forceActiveFocus()
+    }
+
+    Screensaver {
+        id: screensaver
+        anchors.fill: parent
+        z: 1000
+        theme: theme
+        onDismissed: { focusZone(zone === "settings" || zone === "power" ? "grid" : zone) }
+    }
+    Connections {
+        target: tv
+        function onScreensaver(on) {
+            if (on) { if (settings.opacity > 0) settings.close(); screensaver.show() }
+            else screensaver.hide()
+        }
     }
 
     Settings {
@@ -413,7 +452,7 @@ Window {
         height: mode === "volume" ? 460 : 96
         x: mode === "volume" ? Screen.width - width - 64 : (Screen.width - width) / 2
         y: mode === "volume" ? (Screen.height - height) / 2 : Screen.height - height - 72
-        color: theme.dark ? "#1c1c22" : "#f4f4f7"
+        color: theme.osd
         visible: false
         Timer { id: hideTimer; interval: 2000; onTriggered: osd.visible = false }
 
@@ -465,7 +504,7 @@ Window {
         flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
         width: 1120; height: 560
         x: (Screen.width - width) / 2; y: (Screen.height - height) / 2
-        color: theme.dark ? "#1c1c22" : "#f4f4f7"
+        color: theme.osd
         visible: false
         Timer { id: pairTick; interval: 1000; repeat: true
                 onTriggered: { pairWin.left -= 1; if (pairWin.left <= 0) { stop(); pairWin.visible = false } } }

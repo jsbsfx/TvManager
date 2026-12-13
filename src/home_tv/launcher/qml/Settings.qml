@@ -72,6 +72,10 @@ FocusScope {
         tv.setUi(key, steps[Math.max(0, Math.min(steps.length - 1, i + dir))])
     }
     function label(map, v) { return map[v] !== undefined ? map[v] : v }
+    readonly property var themeOrder: ["dark", "oled", "graphite", "midnight", "nord", "forest", "sunset", "light", "sand", "lavender"]
+    readonly property var themeLabels: ({ dark: "Тёмная", oled: "Чёрная (OLED)", graphite: "Графит", midnight: "Полночь",
+                                          nord: "Северная", forest: "Лес", sunset: "Закат", light: "Светлая",
+                                          sand: "Песок", lavender: "Лаванда" })
     readonly property var autocloseSteps: [0, 5, 10, 15, 30, 60, 120]
     function autocloseLabel(v) {
         if (v === undefined || v === null) v = 30
@@ -119,12 +123,15 @@ FocusScope {
                                             apps: "Приложения", power: "Питание и HDMI-CEC", weather: "Погода и Home Assistant" })
     readonly property var rows: section === "screen" ? [
         { key: "resolution", title: "Разрешение экрана", value: resValue() },
-        { key: "theme", title: "Тема", value: label({ dark: "Тёмная", light: "Светлая" }, ui.theme || "dark") },
+        { key: "theme", title: "Тема", value: label(themeLabels, ui.theme || "dark") },
+        { key: "tile_shape", title: "Форма плиток", value: label({ rounded: "Скруглённые", square: "Прямые", soft: "Мягкие" }, ui.tile_shape || "rounded") },
         { key: "background", title: "Фон", value: label({ aurora: "Цветное сияние", plain: "Однотонный" }, ui.background || "aurora") },
         { key: "animations", title: "Анимации", value: label({ full: "Полные", reduced: "Сниженные", off: "Выключены" }, ui.animations || "full") },
         { key: "window_fade", title: "Затемнение при переключении", value: ui.window_fade === false ? "Выкл" : "Вкл" },
         { key: "parallax", title: "Параллакс плиток", value: ui.parallax === false ? "Выкл" : "Вкл" },
+        { key: "screensaver_min", title: "Заставка (часы и погода)", value: (ui.screensaver_min || 0) === 0 ? "Выкл" : "без действий " + ui.screensaver_min + " мин" },
         { key: "show_clock", title: "Часы", value: ui.show_clock === false ? "Скрыты" : "Показаны" },
+        { key: "tile_style", title: "Значки на плитках", value: ui.tile_style === "logo" ? "Логотипы приложений" : "Значки Home TV" },
         { key: "tile_labels", title: "Подписи плиток", value: ui.tile_labels === false ? "Скрыты" : (ui.tile_labels === "below" ? "Под плиткой" : "На плитке") },
         { key: "columns", title: "Плиток в ряд", value: ui.columns === 4 ? "4 (крупнее)" : "5" },
         { key: "reorder", title: "Порядок плиток", value: "OK — переместить выбранную" }
@@ -162,7 +169,7 @@ FocusScope {
         { key: "wake_tv_on_input", title: "Любая кнопка включает телевизор", value: ui.wake_tv_on_input === false ? "Выкл" : "Вкл" }
     ] : [
         { key: "stop_all", title: "Закрыть все приложения", danger: true, value: closing ? "закрываю…" : (openCount() > 0 ? "открыто: " + openCount() : "нет открытых") },
-        { key: "sec:screen", title: "Экран и плитки", value: (resLabels[resCurrent()] || resCurrent()) + ", " + label({ dark: "тёмная", light: "светлая" }, ui.theme || "dark") },
+        { key: "sec:screen", title: "Экран и плитки", value: (resLabels[resCurrent()] || resCurrent()) + ", " + label(themeLabels, ui.theme || "dark").toLowerCase() },
         { key: "sec:sound", title: "Звук", value: outputTitle() },
         { key: "bluetooth", title: "Bluetooth", value: btValue() },
         { key: "sec:network", title: "Сеть и Wi-Fi", value: wf.connected ? "Wi-Fi: " + wf.connected : ((net.addresses || []).length ? "кабель" : "нет подключения") },
@@ -190,7 +197,10 @@ FocusScope {
     function change(dir) {
         keepIndex = list.currentIndex
         var k = rows[list.currentIndex].key
-        if (k === "theme") cycle("theme", ["dark", "light"], dir)
+        if (k === "theme") cycle("theme", themeOrder, dir)
+        else if (k === "screensaver_min") step("screensaver_min", [0, 5, 10, 30], 0, dir)
+        else if (k === "tile_style") tv.setUi("tile_style", ui.tile_style === "logo" ? "glyph" : "logo")
+        else if (k === "tile_shape") cycle("tile_shape", ["rounded", "soft", "square"], dir)
         else if (k === "animations") cycle("animations", ["full", "reduced", "off"], dir)
         else if (k === "parallax") tv.setUi("parallax", ui.parallax === false)
         else if (k === "show_clock") tv.setUi("show_clock", ui.show_clock === false)
@@ -253,22 +263,22 @@ FocusScope {
                 readonly property bool isSection: modelData.key.indexOf("sec:") === 0 || (root.section === "" && modelData.key === "bluetooth")
                 width: list.width; height: 84; radius: 18
                 readonly property bool danger: modelData.danger === true
-                color: danger ? (hl ? "#dc2626" : "#7f1d1d") : (hl ? (theme.dark ? "#f5f5f7" : "#1d1d1f") : "transparent")
+                color: danger ? (hl ? "#dc2626" : "#7f1d1d") : (hl ? theme.hl : "transparent")
                 scale: hl ? 1.02 : 1.0
                 Behavior on scale { NumberAnimation { duration: theme.dur } }
                 Text { id: rowTitle; anchors { left: parent.left; leftMargin: 28; verticalCenter: parent.verticalCenter }
                        text: modelData.title; font.pixelSize: 30
                        font.weight: parent.isSection ? Font.DemiBold : Font.Normal
-                       color: parent.danger ? "white" : (parent.hl ? (theme.dark ? "#111" : "#fff") : theme.text) }
+                       color: parent.danger ? "white" : (parent.hl ? theme.hlText : theme.text) }
                 Text { anchors { right: parent.right; rightMargin: parent.isSection ? 56 : 28; verticalCenter: parent.verticalCenter }
                        text: modelData.value; font.pixelSize: 26; elide: Text.ElideRight
                        width: Math.max(80, parent.width - rowTitle.implicitWidth - 28 - (parent.isSection ? 56 : 28) - 32)
                        horizontalAlignment: Text.AlignRight
-                       color: parent.danger ? "#fecaca" : (parent.hl ? (theme.dark ? "#333" : "#ddd") : theme.sub) }
+                       color: parent.danger ? "#fecaca" : (parent.hl ? theme.hlSub : theme.sub) }
                 Text { visible: parent.isSection
                        anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
                        text: "›"; font.pixelSize: 40
-                       color: parent.hl ? (theme.dark ? "#333" : "#ddd") : theme.sub }
+                       color: parent.hl ? theme.hlSub : theme.sub }
             }
             Keys.onLeftPressed: if (root.section !== "") root.change(-1)
             Keys.onRightPressed: if (root.section !== "") root.change(1)
@@ -348,13 +358,13 @@ FocusScope {
                     readonly property bool hl: ListView.isCurrentItem
                     readonly property bool isScan: modelData.action === "scan"
                     width: btList.width; height: 84; radius: 18
-                    color: hl ? (theme.dark ? "#f5f5f7" : "#1d1d1f") : "transparent"
+                    color: hl ? theme.hl : "transparent"
                     Text { id: btTitle; anchors { left: parent.left; leftMargin: 28; verticalCenter: parent.verticalCenter }
-                           font.pixelSize: 30; color: parent.hl ? (theme.dark ? "#111" : "#fff") : theme.text
+                           font.pixelSize: 30; color: parent.hl ? theme.hlText : theme.text
                            text: parent.isScan ? (root.bt.scanning ? "Поиск устройств…" : "Найти устройства")
                                                : btPanel.iconText(modelData.icon) + "  " + modelData.name }
                     Text { anchors { right: parent.right; rightMargin: 28; verticalCenter: parent.verticalCenter }
-                           font.pixelSize: 24; color: parent.hl ? (theme.dark ? "#333" : "#ddd") : theme.sub
+                           font.pixelSize: 24; color: parent.hl ? theme.hlSub : theme.sub
                            text: parent.isScan ? "" : (modelData.connected ? "подключено" : (modelData.paired ? "сопряжено" : "")) }
                 }
                 Keys.onReturnPressed: activate()
@@ -415,16 +425,16 @@ FocusScope {
                     readonly property bool hl: ListView.isCurrentItem
                     readonly property string act: modelData.action || ""
                     width: wfList.width; height: 84; radius: 18
-                    color: hl ? (theme.dark ? "#f5f5f7" : "#1d1d1f") : "transparent"
+                    color: hl ? theme.hl : "transparent"
                     Text { anchors { left: parent.left; leftMargin: 28; right: wfRight.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
                            font.pixelSize: 30; elide: Text.ElideRight
-                           color: parent.hl ? (theme.dark ? "#111" : "#fff") : theme.text
+                           color: parent.hl ? theme.hlText : theme.text
                            text: parent.act === "scan" ? (root.wf.busy === "scan" ? "Поиск сетей…" : "Обновить список")
                                : parent.act === "forget" ? "Забыть сеть «" + root.wf.saved + "»"
                                : (modelData.secure ? "🔒 " : "") + modelData.ssid }
                     Text { id: wfRight; anchors { right: parent.right; rightMargin: 28; verticalCenter: parent.verticalCenter }
                            font.pixelSize: 24; font.family: "monospace"
-                           color: parent.hl ? (theme.dark ? "#333" : "#ddd") : theme.sub
+                           color: parent.hl ? theme.hlSub : theme.sub
                            text: parent.act ? "" : ((modelData.ssid === root.wf.connected ? "подключено  " : "") + wifiPanel.bars(modelData.bars)) }
                 }
                 Keys.onReturnPressed: activate()
@@ -537,7 +547,7 @@ FocusScope {
                 id: pwField
                 x: 56; anchors.top: pwTitle.bottom; anchors.topMargin: 24
                 width: parent.width - 112; height: 80; radius: 16
-                color: theme.dark ? "#1f2937" : "#e5e7eb"
+                color: theme.chip
                 Text { anchors { left: parent.left; leftMargin: 24; right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
                        text: pwPanel.text + "▏"; color: theme.text; font.pixelSize: 36; font.family: "monospace"; elide: Text.ElideLeft }
             }
@@ -562,12 +572,12 @@ FocusScope {
                                 readonly property string cap: sp ? pwPanel.special[index] : pwPanel.charRows[ri][index]
                                 width: sp ? (cap === "пробел" ? (pwPanel.ascii ? 300 : 220) : (cap === pwPanel.okLabel ? 260 : 120)) : (pwPanel.charRows[ri].length > 10 ? 84 : 92)
                                 height: 80; radius: 14
-                                color: hl ? (theme.dark ? "#f5f5f7" : "#1d1d1f")
+                                color: hl ? theme.hl
                                           : ((cap === "⇧" && pwPanel.upper) || (cap === "!#1" && pwPanel.symbols) ? "#2563eb"
-                                             : (theme.dark ? "#2a2a2e" : "#d1d5db"))
+                                             : theme.chip)
                                 opacity: cap === pwPanel.okLabel && pwPanel.text.length < pwPanel.minLen ? 0.5 : 1
                                 Text { anchors.centerIn: parent; text: parent.cap; font.pixelSize: parent.sp ? 28 : 36
-                                       color: parent.hl ? (theme.dark ? "#111" : "#fff") : theme.text }
+                                       color: parent.hl ? theme.hlText : theme.text }
                             }
                         }
                     }
@@ -617,11 +627,11 @@ FocusScope {
                 delegate: Rectangle {
                     readonly property bool hl: ListView.isCurrentItem
                     width: pkList.width; height: 96; radius: 18
-                    color: hl ? (theme.dark ? "#f5f5f7" : "#1d1d1f") : "transparent"
+                    color: hl ? theme.hl : "transparent"
                     Text { x: 28; y: 14; width: parent.width - 56; elide: Text.ElideRight; font.pixelSize: 30
-                           color: parent.hl ? (theme.dark ? "#111" : "#fff") : theme.text; text: modelData.title }
+                           color: parent.hl ? theme.hlText : theme.text; text: modelData.title }
                     Text { x: 28; y: 56; width: parent.width - 56; elide: Text.ElideRight; font.pixelSize: 20
-                           color: parent.hl ? (theme.dark ? "#444" : "#ccc") : theme.sub; text: modelData.sub }
+                           color: parent.hl ? theme.hlSub : theme.sub; text: modelData.sub }
                 }
                 Keys.onReturnPressed: activate()
                 Keys.onEnterPressed: activate()

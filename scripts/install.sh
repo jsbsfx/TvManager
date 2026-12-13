@@ -53,6 +53,7 @@ PKGS=(
   python3-venv flatpak mpv scrot avahi-utils
   python3-fastapi python3-uvicorn python3-websockets python3-qrcode python3-cryptography
   uxplay avahi-daemon gstreamer1.0-plugins-bad gstreamer1.0-plugins-good gstreamer1.0-libav gstreamer1.0-vaapi gstreamer1.0-x gstreamer1.0-gl
+  qt6-image-formats-plugins aapt
   python3-pyside6.qtquick python3-pyside6.qtqml python3-pyside6.qtgui python3-pyside6.qtnetwork python3-pyside6.qtsvg qt6-svg-plugins
   qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-effects qml6-module-qtquick-shapes qml6-module-qtquick-controls
   qml6-module-qtquick-layouts qml6-module-qtqml-workerscript qml6-module-qtquick-templates
