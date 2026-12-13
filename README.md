@@ -7,9 +7,14 @@
 Ubuntu Server LTS: автологин → Xorg + Openbox → полноэкранный лаунчер в стиле tvOS и TV Manager,
 управляющий приложениями. Всё — с пульта, геймпада или телефона.
 
+**Дистрибутив:** Ubuntu Server **26.04 LTS** (amd64), минимальная установка без рабочего стола —
+на ней всё проверено. Установщик работает только на Ubuntu (пакеты apt, netplan/systemd-networkd);
+более старые версии не проверялись (нужны PySide6/Qt 6 из репозиториев и свежий PipeWire/WirePlumber).
+Ядро 7.0, Xorg + Openbox, PipeWire, Flatpak (Flathub), Waydroid.
+
 Ключевые слова: HTPC, Home Theater PC, media center, TV box, Android TV alternative, tvOS-like
 launcher, Intel NUC, mini PC, Linux, Ubuntu, Kodi, Plex HTPC, Steam Link, Waydroid, HDMI-CEC,
-Pulse-Eight, AirPlay, Bluetooth gamepad.
+Pulse-Eight, AirPlay, Bluetooth gamepad, Ubuntu Server 26.04.
 
 **Статус:** работают Plex HTPC, YouTube (VacuumTube), Lampa (Chromium-киоск + TorrServer),
 Steam Link (с Bluetooth-геймпадом), RetroArch, Kodi, приёмник AirPlay (UxPlay), веб-пульт и
