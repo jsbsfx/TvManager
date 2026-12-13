@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Home TV — идемпотентная установка на Ubuntu Server LTS (amd64).
+# Home TV — идемпотентная установка на Ubuntu Server LTS.
+# Проверено на Intel NUC7i3BNB; рассчитано на любой мини-ПК x86_64 с GPU Intel или AMD
+# (NVIDIA и ARM64 — без аппаратного декодирования/части приложений, см. README «Другие устройства»).
 # Запуск: из каталога репозитория администратором с sudo:  ./scripts/install.sh
 # Не меняет SSH, сеть и firewall. Изменяемые системные файлы сохраняются в /var/backups/home-tv/.
 set -euo pipefail
@@ -10,7 +12,20 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 BACKUP="/var/backups/home-tv/$(date +%Y%m%d-%H%M%S)"
 log() { printf '\033[1;34m[home-tv]\033[0m %s\n' "$*"; }
 
-[ "$(uname -m)" = "x86_64" ] || { echo "Нужна архитектура x86_64"; exit 1; }
+ARCH="$(uname -m)"
+case "$ARCH" in
+  x86_64) LIBDIR=x86_64-linux-gnu ;;
+  aarch64) LIBDIR=aarch64-linux-gnu
+           echo "ВНИМАНИЕ: ARM64 — экспериментально: Plex HTPC и часть приложений Flathub есть только для x86_64" ;;
+  *) echo "Нужна архитектура x86_64 (или экспериментально aarch64)"; exit 1 ;;
+esac
+# Видеокарта (первая с выводом изображения): intel | amd | nvidia | other
+GPU=other
+for v in /sys/class/drm/card[0-9]/device/vendor; do
+  case "$(cat "$v" 2>/dev/null)" in
+    0x8086) GPU=intel; break ;; 0x1002) GPU=amd; break ;; 0x10de) GPU=nvidia; break ;;
+  esac
+done
 . /etc/os-release
 [ "${ID}" = "ubuntu" ] || { echo "Поддерживается только Ubuntu"; exit 1; }
 log "ОС: ${PRETTY_NAME}"
@@ -31,7 +46,7 @@ log "Системные пакеты"
 PKGS=(
   locales git curl ca-certificates rsync
   xserver-xorg-core xserver-xorg-input-libinput xinit x11-xserver-utils x11-utils xdotool wmctrl openbox unclutter-xfixes dbus-x11
-  intel-media-va-driver-non-free vainfo mesa-va-drivers mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools intel-gpu-tools
+  vainfo mesa-va-drivers mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools
   pipewire pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth alsa-utils rtkit libglib2.0-bin
   edid-decode libinput-tools evtest v4l-utils cec-utils inputattach iw bluez bluez-tools steam-devices
   fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
@@ -42,6 +57,11 @@ PKGS=(
   qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-effects qml6-module-qtquick-shapes qml6-module-qtquick-controls
   qml6-module-qtquick-layouts qml6-module-qtqml-workerscript qml6-module-qtquick-templates
 )
+case "$GPU" in
+  intel) PKGS+=(intel-media-va-driver-non-free intel-gpu-tools) ;;   # VA-API iHD, intel_gpu_top
+  amd) PKGS+=(radeontop) ;;                                          # VA-API radeonsi — mesa-va-drivers
+esac
+log "Архитектура $ARCH, видеокарта: $GPU"
 missing=()
 for p in "${PKGS[@]}"; do dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || missing+=("$p"); done
 if [ ${#missing[@]} -gt 0 ]; then
@@ -119,7 +139,24 @@ log "Автологин tty1 → Xorg → Openbox"
 tmp=$(mktemp)
 printf '[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin %s --noclear %%I $TERM\n' "$TV_USER" > "$tmp"
 install_file "$tmp" /etc/systemd/system/getty@tty1.service.d/home-tv-autologin.conf 0644
-printf 'Section "Monitor"\n    Identifier "DP-1"\n    Option "PreferredMode" "1920x1080"\nEndSection\nSection "Device"\n    Identifier "intel"\n    Driver "modesetting"\n    Option "Monitor-DP-1" "DP-1"\nEndSection\n' > "$tmp"
+# Старт Xorg сразу в 1080p на любом выходе (DP-1, HDMI-1…): имена выходов — из DRM
+# (HDMI-A-1 у modesetting называется HDMI-1). Дальше разрешение ставит home-tv-display.
+{
+  echo "# Home TV: Xorg стартует в 1080p (разрешение из настроек ставит home-tv-display)"
+  outs=""
+  for c in /sys/class/drm/card[0-9]-*; do
+    [ -e "$c/status" ] || continue
+    n=$(basename "$c"); n=${n#card*-}; n=${n/HDMI-A-/HDMI-}; n=${n/DVI-D-/DVI-D-}
+    case "$n" in Writeback*) continue ;; esac
+    outs="$outs $n"
+    printf 'Section "Monitor"\n    Identifier "%s"\n    Option "PreferredMode" "1920x1080"\nEndSection\n' "$n"
+  done
+  if [ "$GPU" != nvidia ]; then
+    printf 'Section "Device"\n    Identifier "gpu"\n    Driver "modesetting"\n'
+    for n in $outs; do printf '    Option "Monitor-%s" "%s"\n' "$n" "$n"; done
+    printf 'EndSection\n'
+  fi
+} > "$tmp"
 install_file "$tmp" /etc/X11/xorg.conf.d/10-home-tv-1080p.conf 0644
 printf 'allowed_users=console\nneeds_root_rights=auto\n' > "$tmp"
 install_file "$tmp" /etc/X11/Xwrapper.config 0644
@@ -187,13 +224,17 @@ log "Готово. Диагностика: home-tv-doctor"
 if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
   log "Приложения из Flathub: Plex HTPC, YouTube, Chromium (Lampa), Steam Link, RetroArch, Kodi"
   sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-  sudo flatpak install -y --noninteractive flathub tv.plex.PlexHTPC rocks.shy.VacuumTube org.chromium.Chromium \
-    com.valvesoftware.SteamLink org.libretro.RetroArch tv.kodi.Kodi
+  # по одному: на другой архитектуре части приложений на Flathub нет — остальные ставятся
+  for app in tv.plex.PlexHTPC rocks.shy.VacuumTube org.chromium.Chromium \
+             com.valvesoftware.SteamLink org.libretro.RetroArch tv.kodi.Kodi; do
+    sudo flatpak install -y --noninteractive flathub "$app" ||
+      log "ВНИМАНИЕ: $app не установлен (нет для $ARCH или ошибка Flathub) — плитка будет «не установлено»"
+  done
   # Chromium (киоск веб-приложений): политики через расширение Flatpak
   # org.chromium.Chromium.Policy. HttpsOnlyMode=disallowed — Lampa открывается по HTTP
   # (TLS к lampa.mx у провайдера обрывается), иначе Chromium показывает предупреждение.
   install_file "$REPO/deploy/chromium/home-tv.json" \
-    /var/lib/flatpak/extension/org.chromium.Chromium.Policy.home-tv/x86_64/1/policies/managed/home-tv.json 0644
+    "/var/lib/flatpak/extension/org.chromium.Chromium.Policy.home-tv/$ARCH/1/policies/managed/home-tv.json" 0644
   # Расширение «Выход» для веб-приложений в киоске (Lampa сама окно не закрывает)
   EXT_DST="$TV_HOME/.var/app/org.chromium.Chromium/home-tv-extensions/exit"
   sudo -u "$TV_USER" mkdir -p "$EXT_DST"
@@ -255,7 +296,7 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
       sed "s|@TV_RUNTIME@|$TV_RUNTIME|" "$REPO/deploy/systemd/system/$u" > "$WD_TMP"
       install_file "$WD_TMP" "/etc/systemd/system/$u" 0644
     done
-    # Wi-Fi из настроек: заявки менеджера → root-помощник (свой файл netplan, eno1 не трогает)
+    # Wi-Fi из настроек: заявки менеджера → root-помощник (wpa_supplicant@ + networkd, кабель не трогает)
     for u in home-tv-wifi.path home-tv-wifi.service; do
       sed -e "s|@TV_RUNTIME@|$TV_RUNTIME|" -e "s|@TV_UID@|$(id -u "$TV_USER")|" \
         "$REPO/deploy/systemd/system/$u" > "$WD_TMP"
@@ -281,7 +322,7 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
   # Всегда X11: у этих приложений X11 — «запасной» (fallback-x11), и как только окно Android
   # (cage) создаёт Wayland-сокет, Flatpak перестаёт давать им X11 — Kodi уходил в GBM без окна
   for app in tv.kodi.Kodi rocks.shy.VacuumTube org.libretro.RetroArch com.valvesoftware.SteamLink; do
-    sudo flatpak override --socket=x11 --nosocket=wayland "$app"
+    if flatpak info "$app" >/dev/null 2>&1; then sudo flatpak override --socket=x11 --nosocket=wayland "$app"; fi
   done
   # CEC в Kodi выключен: адаптер держит система (драйвер ядра), пульт ТВ — обычные клавиши
   install_file "$REPO/deploy/kodi/usb_2548_1002_CEC_Adapter.xml" \
@@ -296,20 +337,24 @@ if [ "${HOME_TV_SKIP_APPS:-0}" != "1" ]; then
   # LIBVA_DRIVERS_PATH=/app/lib/dri, где драйвера нет. Делаем копию скрипта с путём к
   # iHD из расширения org.freedesktop.Platform.VAAPI.Intel; манифест запускает её через
   # --command. Копия пересоздаётся при каждой установке (следует за обновлениями Plex).
-  VA_DIR=/usr/lib/x86_64-linux-gnu/dri/intel-vaapi-driver
+  case "$GPU" in
+    intel) VA_DIR=/usr/lib/$LIBDIR/dri/intel-vaapi-driver; VA_NAME=iHD ;;   # расширение VAAPI.Intel
+    amd) VA_DIR=/usr/lib/$LIBDIR/dri; VA_NAME=radeonsi ;;                   # Mesa из GL-расширения
+    *) VA_DIR=/usr/lib/$LIBDIR/dri; VA_NAME="" ;;
+  esac
   PLEX_WRAP="$TV_HOME/.var/app/tv.plex.PlexHTPC/home-tv/Plex"
   PLEX_ORIG=/var/lib/flatpak/app/tv.plex.PlexHTPC/current/active/files/bin/Plex
   if grep -q '^export LIBVA_DRIVERS_PATH=' "$PLEX_ORIG" && grep -q '^BASE_DIR=' "$PLEX_ORIG"; then
     sudo -u "$TV_USER" mkdir -p "$(dirname "$PLEX_WRAP")"
     sed -e "s|^BASE_DIR=.*|BASE_DIR=/app|" \
-        -e "s|^export LIBVA_DRIVERS_PATH=.*|export LIBVA_DRIVERS_PATH=$VA_DIR\nexport LIBVA_DRIVER_NAME=iHD|" \
+        -e "s|^export LIBVA_DRIVERS_PATH=.*|export LIBVA_DRIVERS_PATH=$VA_DIR${VA_NAME:+\\nexport LIBVA_DRIVER_NAME=$VA_NAME}|" \
         "$PLEX_ORIG" | sudo -u "$TV_USER" tee "$PLEX_WRAP" >/dev/null
     sudo chmod 0755 "$PLEX_WRAP"
     log "Plex: VA-API через $PLEX_WRAP"
   else
     log "ВНИМАНИЕ: скрипт Plex изменился — аппаратное декодирование не настроено, проверьте $PLEX_ORIG"
   fi
-  as_tv flatpak override --user --reset tv.plex.PlexHTPC  # убрать прежние переопределения env
+  as_tv flatpak override --user --reset tv.plex.PlexHTPC || true  # убрать прежние переопределения env
   # Plex: своя заставка выключена — иначе она включается, пока Plex свёрнут в фоне.
   # Ключ [web] Screensaver в plex.ini; правим только при остановленном Plex (он перезаписывает файл).
   PLEX_INI="$TV_HOME/.var/app/tv.plex.PlexHTPC/data/plex/plex.ini"

@@ -1,7 +1,12 @@
-# Home TV для Intel NUC
+# Home TV — HTPC (Home Theater PC) на Linux
 
-ТВ-приставка на Ubuntu Server LTS: автологин → Xorg + Openbox → полноэкранный лаунчер в стиле tvOS
-и TV Manager, управляющий приложениями. Всё — с пульта.
+**HTPC / Home Theater PC / медиацентр / ТВ-приставка** из мини-ПК (Intel NUC и похожие) на
+Ubuntu Server LTS: автологин → Xorg + Openbox → полноэкранный лаунчер в стиле tvOS и TV Manager,
+управляющий приложениями. Всё — с пульта, геймпада или телефона.
+
+Ключевые слова: HTPC, Home Theater PC, media center, TV box, Android TV alternative, tvOS-like
+launcher, Intel NUC, mini PC, Linux, Ubuntu, Kodi, Plex HTPC, Steam Link, Waydroid, HDMI-CEC,
+Pulse-Eight, AirPlay, Bluetooth gamepad.
 
 **Статус:** работают Plex HTPC, YouTube (VacuumTube), Lampa (Chromium-киоск + TorrServer),
 Steam Link (с Bluetooth-геймпадом), RetroArch, Kodi, приёмник AirPlay (UxPlay), веб-пульт и
@@ -90,6 +95,28 @@ iPhone/iPad: Пункт управления → «Повтор экрана» �
 Отсканируйте QR камерой iPhone (откроется `http://<IP>:8088/`) и введите код. Дальше Safari →
 «Поделиться» → «На экран „Домой“». HTTPS (`:8443`) необязателен: нужен сертификат «Home TV Local CA»
 со страницы пульта («⋯»). Порт 8080 занят Kodi. Служба: `systemctl --user status home-tv-webremote`.
+
+## Другие устройства
+Проверено на Intel NUC7i3BNB. Установщик сам определяет архитектуру, видеокарту и выходы экрана,
+поэтому должен работать и на других мини-ПК/HTPC:
+
+| Что | Intel (NUC и др.) | AMD | NVIDIA | ARM64 (экспериментально) |
+|---|---|---|---|---|
+| Аппаратное декодирование (VA-API) | iHD (`intel-media-va-driver-non-free`) | radeonsi (Mesa) | нет (программно) | зависит от платы |
+| Plex HTPC, Steam Link | да | да | да | Plex — нет на Flathub |
+| Android (Waydroid) | да, ARM-приложения через libndk | да, через libndk | драйвер NVIDIA не поддерживается | да, без трансляции |
+
+- **HDMI-CEC** (пульт телевизора, включение/выключение ТВ, громкость ТВ): встроенный адаптер есть
+  только у некоторых NUC; на любом другом ПК — USB-адаптер Pulse-Eight (подхватывается сам,
+  `/dev/cecN`). Без адаптера всё остальное работает, пункты CEC просто ничего не делают.
+- **Wi-Fi и Bluetooth** — любые адаптеры с драйвером в ядре (интерфейс находится сам).
+- **Пульт** — любой USB/Bluetooth HID (стрелки, OK, Back, Home, громкость); **геймпады** — Xbox,
+  PlayStation, Nintendo, 8BitDo по Bluetooth.
+- **Сон**: на NUC7 из S3 будит только кнопка или смена входа HDMI, поэтому по умолчанию — режим
+  ожидания без сна системы. На другой машине глубокий сон можно включить в настройках
+  («Питание и HDMI-CEC → Сон приставки»), если она просыпается от USB/CEC.
+- Настройки BIOS других производителей — по смыслу таблицы выше: питание после сбоя «вкл»,
+  питание USB в выключенном состоянии, CEC (если есть) без автовключения ТВ.
 
 ## Структура
 - `src/home_tv/manager` — TV Manager (IPC, жизненный цикл, окна, звук, питание, сон приложений,
