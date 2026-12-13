@@ -3,5 +3,8 @@
 # Xbox по Bluetooth система принимала за клавиатуру (кнопка «поделиться») — без признака
 # джойстика стандартные правила доступа не срабатывали, а logind следил за ним как за кнопкой
 # питания.
-SUBSYSTEM=="input", KERNEL=="event*|js*", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="045e|054c|057e|2dc8", ENV{ID_INPUT_JOYSTICK}="1", TAG+="uaccess", TAG-="power-switch"
+# Датчик движения и тачпад геймпада PlayStation — отдельные устройства: доступ даём, но
+# джойстиком не помечаем (иначе наклон геймпада читался бы как стик).
+SUBSYSTEM=="input", KERNEL=="event*|js*", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="045e|054c|057e|2dc8", TAG+="uaccess", TAG-="power-switch"
+SUBSYSTEM=="input", KERNEL=="event*|js*", ATTRS{id/bustype}=="0005", ATTRS{id/vendor}=="045e|054c|057e|2dc8", ENV{ID_INPUT_ACCELEROMETER}!="1", ENV{ID_INPUT_TOUCHPAD}!="1", ENV{ID_INPUT_JOYSTICK}="1"
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="0005:045E:*|0005:054C:*|0005:057E:*|0005:2DC8:*", TAG+="uaccess"

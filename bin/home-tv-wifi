@@ -12,11 +12,12 @@
   eth_on   — пустой: включить проводную сеть обратно.
 Результат — /run/home-tv-wifi/state.json (каталог root, читают все; паролей в нём нет).
 
-Подключение — отдельный файл netplan /etc/netplan/60-home-tv-wifi.yaml (0600) только для
-Wi-Fi-интерфейса: проводной eno1 не трогаем (никакого `netplan apply`), у Wi-Fi метрика
-маршрута хуже — при подключённом кабеле интернет идёт по кабелю.
+Подключение — wpa_supplicant@<iface> (конфиг 0600, ключ PSK вместо пароля) и свой файл
+systemd-networkd только для Wi-Fi-интерфейса: проводной eno1 (netplan) не трогаем, у Wi-Fi
+метрика маршрута хуже — при подключённом кабеле интернет идёт по кабелю.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -27,7 +28,9 @@ import time
 
 STATE_DIR = "/run/home-tv-wifi"
 STATE = STATE_DIR + "/state.json"
-NETPLAN = "/etc/netplan/60-home-tv-wifi.yaml"
+OLD_NETPLAN = "/etc/netplan/60-home-tv-wifi.yaml"
+WPA_CONF = "/etc/wpa_supplicant/wpa_supplicant-{dev}.conf"   # wpa_supplicant@{dev}.service
+NETWORK = "/etc/systemd/network/60-home-tv-wifi-{dev}.network"
 MAX_REQ = 4096
 
 
@@ -105,7 +108,7 @@ def write_state(**kw):
 
 def saved_ssid():
     try:
-        with open(NETPLAN, encoding="utf-8") as f:
+        with open(WPA_CONF.format(dev=iface() or "wlan0"), encoding="utf-8") as f:
             m = re.search(r'^#\s*ssid:\s*(".*")\s*$', f.read(), re.M)
         return json.loads(m.group(1)) if m else None
     except (OSError, ValueError):
@@ -189,37 +192,60 @@ def valid(ssid, psk):
     return 8 <= len(psk) <= 63 and all(32 <= ord(c) < 127 for c in psk)
 
 
-def apply(dev):
-    """Пересобрать конфигурацию networkd/wpa только для Wi-Fi-интерфейса."""
-    run("netplan", "generate", timeout=60)
-    run("systemctl", "daemon-reload", timeout=60)
-    run("networkctl", "reload")
+def psk_hex(ssid, psk):
+    """Ключ WPA-PSK (PBKDF2) — пароль на диске не хранится открытым текстом."""
+    if re.fullmatch(r"[0-9a-fA-F]{64}", psk):
+        return psk.lower()
+    return hashlib.pbkdf2_hmac("sha1", psk.encode("ascii"), ssid.encode("utf-8"), 4096, 32).hex()
+
+
+def wpa_conf(ssid, psk):
+    net = [f"  ssid={ssid.encode('utf-8').hex()}", "  scan_ssid=1"]
+    if psk:
+        net += ["  key_mgmt=WPA-PSK WPA-PSK-SHA256", f"  psk={psk_hex(ssid, psk)}", "  ieee80211w=1"]
+    else:
+        net += ["  key_mgmt=NONE"]
+    return ("# Home TV: Wi-Fi из настроек приставки (home-tv-wifi)\n"
+            f"# ssid: {json.dumps(ssid)}\n"
+            "ctrl_interface=/run/wpa_supplicant\nupdate_config=0\n\nnetwork={\n" + "\n".join(net) + "\n}\n")
+
+
+def network_file(dev):
+    # только Wi-Fi-интерфейс; метрика хуже кабельной — при подключённом кабеле трафик по кабелю
+    return ("# Home TV: Wi-Fi из настроек приставки (home-tv-wifi). Кабель — в настройках netplan.\n"
+            f"[Match]\nName={dev}\n\n[Network]\nDHCP=yes\n\n"
+            "[DHCPv4]\nRouteMetric=600\n\n[IPv6AcceptRA]\nRouteMetric=600\n")
+
+
+def write_root(path, body, mode):
+    fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(body)
+    os.chmod(path + ".tmp", mode)
+    os.replace(path + ".tmp", path)
+
+
+def cleanup_netplan():
+    """Первая версия писала Wi-Fi в netplan (у netplan 1.2 без отдельной службы wpa) — убрать."""
+    if os.path.exists(OLD_NETPLAN):
+        os.unlink(OLD_NETPLAN)
+        run("netplan", "generate", timeout=60)
 
 
 def connect(dev, ssid, psk):
     write_state(busy="connect", error="", target=ssid)
-    ap = {"password": psk} if psk else {}
-    body = ("# Home TV: Wi-Fi из настроек приставки (home-tv-wifi). Проводной eno1 — в другом файле.\n"
-            f"# ssid: {json.dumps(ssid)}\n"
-            "network:\n  version: 2\n  wifis:\n"
-            f"    {dev}:\n"
-            "      dhcp4: true\n      dhcp6: true\n"
-            "      dhcp4-overrides: {route-metric: 600}\n"
-            "      access-points:\n"
-            f"        {json.dumps(ssid)}: {json.dumps(ap)}\n")
-    fd = os.open(NETPLAN + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(body)
-    os.replace(NETPLAN + ".tmp", NETPLAN)
-    apply(dev)
+    cleanup_netplan()
+    write_root(WPA_CONF.format(dev=dev), wpa_conf(ssid, psk), 0o600)
+    write_root(NETWORK.format(dev=dev), network_file(dev), 0o644)
+    run("networkctl", "reload")
     run("ip", "link", "set", dev, "up")
-    run("systemctl", "restart", f"netplan-wpa-{dev}.service", timeout=30)
+    run("systemctl", "enable", f"wpa_supplicant@{dev}.service", timeout=30)
+    run("systemctl", "restart", f"wpa_supplicant@{dev}.service", timeout=30)
     run("networkctl", "reconfigure", dev)
     ok = False
-    for _ in range(25):
+    for _ in range(30):
         time.sleep(1)
-        code, out = run("ip", "-4", "-o", "addr", "show", "dev", dev)
-        if " inet " in out:
+        if has_ip(dev):
             ok = True
             break
     if ok:
@@ -227,19 +253,21 @@ def connect(dev, ssid, psk):
         write_state(busy="", saved=ssid, error="")
     else:
         code, link = run("iw", "dev", dev, "link")
-        reason = "нет ответа сети" if "Connected" in link else "не подключилось — неверный пароль или слабый сигнал"
+        reason = "нет адреса от роутера (DHCP)" if "Connected" in link else "не подключилось — неверный пароль или слабый сигнал"
         log(f"Wi-Fi: сеть {ssid!r}: {reason}")
         write_state(busy="", saved=ssid, error=reason)
 
 
 def forget(dev):
     write_state(busy="forget", error="")
-    try:
-        os.unlink(NETPLAN)
-    except FileNotFoundError:
-        pass
-    run("systemctl", "stop", f"netplan-wpa-{dev}.service", timeout=30)
-    apply(dev)
+    run("systemctl", "disable", "--now", f"wpa_supplicant@{dev}.service", timeout=30)
+    for path in (WPA_CONF.format(dev=dev), NETWORK.format(dev=dev)):
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+    cleanup_netplan()
+    run("networkctl", "reload")
     run("ip", "addr", "flush", "dev", dev)
     run("ip", "link", "set", dev, "down")
     log("Wi-Fi: сеть забыта, Wi-Fi выключен")

@@ -49,7 +49,7 @@ def parse_outputs(dump: list) -> list[dict]:
         outs.append({"id": o.get("id"), "name": name, "kind": kind, "title": title,
                      "address": props.get("api.bluez5.address", ""),
                      "default": name == default_name})
-    return sorted(outs, key=lambda x: (not x["default"], x["title"]))
+    return sorted(outs, key=lambda x: (OUTPUT_PRIORITY.get(x["kind"], 3), x["title"]))   # порядок не скачет при смене выхода
 
 
 async def outputs() -> list[dict]:
@@ -60,6 +60,16 @@ async def outputs() -> list[dict]:
         return parse_outputs(json.loads(out))
     except (json.JSONDecodeError, AttributeError):
         return []
+
+
+OUTPUT_PRIORITY = {"bluetooth": 0, "hdmi": 1, "other": 2}
+
+
+def pick_auto(outs: list[dict]) -> dict | None:
+    """Автовыбор: подключённые Bluetooth-наушники/колонка → телевизор (HDMI) → остальное."""
+    if not outs:
+        return None
+    return min(outs, key=lambda o: (OUTPUT_PRIORITY.get(o["kind"], 3), o["title"]))
 
 
 async def set_output(node_id: int) -> bool:

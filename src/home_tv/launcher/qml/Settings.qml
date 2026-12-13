@@ -26,9 +26,11 @@ FocusScope {
     readonly property var outs: devs.outputs || []
     readonly property var bt: devs.bluetooth || ({ adapter: {}, devices: [] })
     readonly property var wf: devs.wifi || ({ available: false, networks: [] })
+    readonly property bool audioAuto: devs.audio_auto !== false
     function outputTitle() {
-        for (var i = 0; i < outs.length; i++) if (outs[i]["default"]) return outs[i].title
-        return outs.length ? outs[0].title : "нет выхода"
+        var t = outs.length ? outs[0].title : "нет выхода"
+        for (var i = 0; i < outs.length; i++) if (outs[i]["default"]) t = outs[i].title
+        return audioAuto ? "Авто — " + t : t
     }
     function btValue() {
         var c = (bt.devices || []).filter(function (d) { return d.connected })
@@ -40,11 +42,12 @@ FocusScope {
         if (wf.connected) return wf.connected + (wf.ip ? "" : " (без адреса)")
         return wf.saved ? "не подключено" : "OK — выбрать сеть"
     }
+    // Авто (0) → выходы по очереди → снова Авто
     function cycleOutput(dir) {
-        if (outs.length < 2) return
+        var ids = [0].concat(outs.map(function (o) { return o.id }))
         var i = 0
-        for (var j = 0; j < outs.length; j++) if (outs[j]["default"]) i = j
-        tv.audioOutput(outs[(i + dir + outs.length) % outs.length].id)
+        if (!audioAuto) for (var j = 0; j < outs.length; j++) if (outs[j]["default"]) i = j + 1
+        tv.audioOutput(ids[(i + dir + ids.length) % ids.length])
     }
 
     function cycle(key, values, dir) {
@@ -129,12 +132,14 @@ FocusScope {
         { key: "autoclose_min", title: "Автозакрытие в фоне", value: autocloseLabel(ui.autoclose_min) },
         { key: "android_autoclose_min", title: "Автозакрытие Android", value: autocloseLabel(ui.android_autoclose_min === undefined ? 10 : ui.android_autoclose_min) },
         { key: "max_apps", title: "Открытых приложений", value: maxAppsLabel(ui.max_apps) },
-        { key: "keep_alive", title: "YouTube для трансляций", value: ui.keep_alive === false ? "закрывать как все" : "не закрывать" }
+        { key: "keep_alive", title: "YouTube для трансляций", value: ui.keep_alive === false ? "закрывать как все" : "не закрывать" },
+        { key: "gamepad_nav", title: "Геймпад как пульт", value: ui.gamepad_nav === false ? "Выкл" : "Вкл (кроме игр, Kodi, YouTube, Plex)" }
     ] : section === "power" ? [
         { key: "auto_standby_min", title: "Автоожидание", value: standbyLabel() },
         { key: "sleep_mode", title: "Сон приставки", value: ui.sleep_mode === "suspend" ? "Глубокий (будит смена входа HDMI)" : "Ожидание (готова сразу)" },
         { key: "cec_sleep_with_tv", title: "Ожидание вместе с телевизором", value: ui.cec_sleep_with_tv === false ? "Выкл" : "Вкл" },
-        { key: "cec_tv_power", title: "Телевизор вместе с приставкой", value: ui.cec_tv_power === false ? "Выкл" : "Вкл" }
+        { key: "cec_tv_power", title: "Телевизор вместе с приставкой", value: ui.cec_tv_power === false ? "Выкл" : "Вкл" },
+        { key: "wake_tv_on_input", title: "Любая кнопка включает телевизор", value: ui.wake_tv_on_input === false ? "Выкл" : "Вкл" }
     ] : [
         { key: "stop_all", title: "Закрыть все приложения", danger: true, value: closing ? "закрываю…" : (openCount() > 0 ? "открыто: " + openCount() : "нет открытых") },
         { key: "sec:screen", title: "Экран и плитки", value: (resLabels[resCurrent()] || resCurrent()) + ", " + label({ dark: "тёмная", light: "светлая" }, ui.theme || "dark") },
@@ -189,6 +194,8 @@ FocusScope {
         else if (k === "auto_standby_min") step("auto_standby_min", standbySteps, 0, dir)
         else if (k === "android_autoclose_min") step("android_autoclose_min", autocloseSteps, 10, dir)
         else if (k === "max_apps") step("max_apps", maxAppsSteps, 3, dir)
+        else if (k === "gamepad_nav") tv.setUi("gamepad_nav", ui.gamepad_nav === false)
+        else if (k === "wake_tv_on_input") tv.setUi("wake_tv_on_input", ui.wake_tv_on_input === false)
         else if (k === "ethernet") tv.wifi(wf.eth_on === false ? "eth_on" : "eth_off", "", "")
     }
 

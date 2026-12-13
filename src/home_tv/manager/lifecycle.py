@@ -118,6 +118,8 @@ class Lifecycle:
         self.freeze_after_s = 0.0  # «сон»: заморозить приложение через столько секунд в фоне (0 — нет)
         self.android_frozen = False
         # очередь заявок root-службе home-tv-waydroid-stop (тот же каталог, что у плиток Android)
+        self._orphan_since: float | None = None
+        self._orphan_checked = 0.0
         self.android_queue = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "home-tv" / "android-stop"
         self.keep_alive = set(keep_alive or [])
         self.wake_on_play_enabled = wake_on_play
@@ -545,11 +547,44 @@ class Lifecycle:
             unloaded.append(m.id)
         return unloaded
 
+    async def _android_orphan_off(self, now: float) -> list[str]:
+        """Android работает, а открытых Android-плиток нет (менеджер перезапустили — процессы
+        плиток завершились, служба Android осталась): на экране лаунчер или другое приложение
+        дольше android_off_after_s — выключить Android, иначе он висел бы в фоне вечно."""
+        if self._shared_open():
+            self._orphan_since = None
+            return []
+        if now - self._orphan_checked < 30:
+            return []
+        self._orphan_checked = now
+        code, out = await run(["systemctl", "--user", "is-active", ANDROID_SERVICE], timeout=10)
+        if out.strip() != "active":
+            self._orphan_since = None
+            return []
+        active = await windows.active_window_id()
+        fg = self.runtimes.get(self.foreground) if self.foreground else None
+        launcher = windows.match(await windows.list_windows(), title=self.launcher_title)
+        on_launcher = active is not None and any(int(w.wid, 16) == int(active, 16) for w in launcher)
+        if not (on_launcher or (fg is not None and not fg.shared_window)):
+            self._orphan_since = None   # на экране, похоже, сам Android — не трогаем
+            return []
+        if self._orphan_since is None:
+            self._orphan_since = now
+            log.info("Android работает без открытых плиток — выключу через %.0f мин", self.android_off_after_s / 60)
+            return []
+        if now - self._orphan_since < self.android_off_after_s:
+            return []
+        self._orphan_since = None
+        return await self.stop_android(show_launcher=False)
+
     async def _android_idle_off(self, now: float) -> list[str]:
         """Все открытые Android-плитки в фоне дольше android_off_after_s (считая от ухода
         в фон последней) — выключить Android целиком, в фоне его не держим."""
         if self.android_off_after_s <= 0:
             return []
+        if not any(rt.shared_window and rt.state not in (State.STOPPED, State.FAILED)
+                   for rt in self.runtimes.values()):
+            return await self._android_orphan_off(now)
         shared = [rt for rt in self.runtimes.values()
                   if rt.shared_window and rt.state not in (State.STOPPED, State.FAILED)]
         if not shared or any(rt.state != State.BACKGROUND or rt.background_since is None

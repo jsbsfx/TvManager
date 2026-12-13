@@ -1052,6 +1052,11 @@ def test_wifi_helper_scan_parse():
     assert nets[0]["signal"] == -50.0 and nets[0]["secure"] and nets[0]["bars"] == 4
     assert not nets[1]["secure"]
     assert h.valid("Home", "12345678") and not h.valid("Home", "short")
+    # тестовый вектор IEEE 802.11i: пароль «password», сеть «IEEE»
+    assert h.psk_hex("IEEE", "password") == "f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e"
+    conf = h.wpa_conf("Дом", "password")
+    assert "ssid=" + "Дом".encode().hex() in conf and "password" not in conf.split("network=")[1]
+    assert "key_mgmt=NONE" in h.wpa_conf("Open", "")
 
 
 def test_cec_find_dev(monkeypatch):
@@ -1066,3 +1071,32 @@ def test_freeze_steps_and_auto_standby_validation():
     from home_tv import config as cfg
     assert 1 in cfg.FREEZE_AFTER_S
     assert cfg.AUTO_STANDBY_MIN[0] == 0 and 4320 in cfg.AUTO_STANDBY_MIN
+
+
+def test_pick_auto_output():
+    from home_tv.manager import devices
+    outs = [{"id": 1, "kind": "hdmi", "title": "Телевизор (HDMI)", "default": True},
+            {"id": 2, "kind": "bluetooth", "title": "AirPods", "default": False}]
+    assert devices.pick_auto(outs)["id"] == 2
+    assert devices.pick_auto(outs[:1])["id"] == 1
+    assert devices.pick_auto([]) is None
+
+
+def test_gamepad_translate():
+    from home_tv.manager import gamepad as gp
+
+    class FakePad:
+        def __init__(self):
+            self.sticks = {}
+            st = gp.Stick(0, 255)
+            self.sticks[gp.ABS_X] = self.sticks[gp.ABS_Y] = st
+            self.hat = {gp.ABS_HAT0X: 0, gp.ABS_HAT0Y: 0}
+    p = FakePad()
+    assert gp.translate(p, gp.EV_KEY, 0x130, 1) == [("ok", True)]
+    assert gp.translate(p, gp.EV_KEY, 0x130, 2) == []          # автоповтор ядра игнорируем
+    assert gp.translate(p, gp.EV_ABS, gp.ABS_HAT0Y, -1) == [("up", True)]
+    assert gp.translate(p, gp.EV_ABS, gp.ABS_HAT0Y, 1) == [("up", False), ("down", True)]
+    assert gp.translate(p, gp.EV_ABS, gp.ABS_HAT0Y, 0) == [("down", False)]
+    assert gp.translate(p, gp.EV_ABS, gp.ABS_X, 250) == [("right", True)]
+    assert gp.translate(p, gp.EV_ABS, gp.ABS_X, 190) == []     # ещё не отпущен (гистерезис)
+    assert gp.translate(p, gp.EV_ABS, gp.ABS_X, 128) == [("right", False)]

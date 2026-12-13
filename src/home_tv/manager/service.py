@@ -17,6 +17,7 @@ from .. import __version__, display, protocol
 from ..config import Config
 from ..registry import Registry, is_installed
 from . import audio, devices, freeze, inputs, power, wifi, windows
+from .gamepad import Gamepads
 from .cec import MUTE, POWER_STANDBY, POWER_TO_STANDBY, VOLUME_DOWN, VOLUME_UP, Cec
 from .adapters import get_adapter
 from .airplay_watch import AirPlayWatcher
@@ -74,6 +75,7 @@ class Manager:
         self.cec = Cec(on_tv_standby=self._cec_tv_standby, on_tv_on=self._cec_tv_on)
         self._bt_scanning = False
         self._power_key_at = 0.0
+        self._wake_tv_at = 0.0
         self.standby = False   # режим ожидания: ТВ выключен, приложения спят, система — нет
         self.cec.on_wake = self._cec_wake
         self.back_hold = BackHold(self._close_hint, self.close_foreground,
@@ -258,7 +260,101 @@ class Manager:
     async def devices_state(self) -> dict:
         bt = await devices.bluetooth()
         bt["scanning"] = self._bt_scanning
-        return {"outputs": await devices.outputs(), "bluetooth": bt, "wifi": await wifi.state()}
+        return {"outputs": await devices.outputs(), "bluetooth": bt, "wifi": await wifi.state(),
+                "audio_auto": self.config.get("ui.audio_auto", True) is not False}
+
+    async def _audio_auto_apply(self) -> bool:
+        outs = await devices.outputs()
+        best = devices.pick_auto(outs)
+        if best is None or best["default"]:
+            return False
+        log.info("аудиовыход (авто): %s", best["title"])
+        await devices.set_output(best["id"])
+        return True
+
+    def _tv_is_off(self) -> bool:
+        return self.cec.available and self.cec.tv_power in (POWER_STANDBY, POWER_TO_STANDBY)
+
+    async def wake_tv(self, reason: str) -> None:
+        """Включить телевизор (и выйти из ожидания) — кнопка пульта/геймпада при выключенном ТВ."""
+        now = time.monotonic()
+        if now - self._wake_tv_at < 15 or self.config.get("ui.wake_tv_on_input", True) is False:
+            return
+        if not (self.standby or self._tv_is_off()):
+            return
+        if self.config.get("ui.cec_tv_power", True) is False:
+            return
+        self._wake_tv_at = now
+        log.info("%s при выключенном телевизоре — включаю", reason)
+        self.standby = True
+        await self.exit_standby(tv_on=True)
+
+    async def input_wake_loop(self, interval: float = 1.0) -> None:
+        """Любая кнопка пульта (ввод X) после выключения телевизора — включить его."""
+        off_since: float | None = None
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                if not (self.standby or self._tv_is_off()):
+                    off_since = None
+                    continue
+                now = time.monotonic()
+                if off_since is None:
+                    off_since = now
+                    continue
+                idle = windows.user_idle_s()
+                # ввод был позже, чем телевизор погас (+3 с: само нажатие «выключить»,
+                # пауза приложения клавишей при уходе в ожидание)
+                if idle is not None and idle < (now - off_since) - 3.0:
+                    off_since = None
+                    await self.wake_tv("кнопка пульта")
+            except Exception:
+                log.exception("ошибка проверки ввода при выключенном телевизоре")
+
+    # приложения, которые сами понимают геймпад: им клавиши не дублируем
+    GAMEPAD_NATIVE = ("steamlink", "retroarch", "kodi", "youtube", "plex")
+
+    async def gamepad_button(self, name: str) -> None:
+        if self.standby or self._tv_is_off():
+            await self.wake_tv("кнопка геймпада")
+            return
+        if self.config.get("ui.gamepad_nav", True) is False:
+            return
+        fg = self.lifecycle.foreground
+        if name in ("home", "home_hold"):
+            # «домой» — из любого приложения; в играх короткое нажатие — меню игры/Steam
+            games = self.config.get("gamepad.home_hold_apps", ["steamlink", "retroarch"])
+            if (name == "home") == (fg in games):
+                return
+            try:
+                await self.home_pressed()
+            except Exception:
+                log.exception("геймпад: ошибка кнопки «домой»")
+            return
+        native = self.config.get("gamepad.native_apps", list(self.GAMEPAD_NATIVE))
+        if fg in native:
+            return
+        try:
+            if name == "home":
+                await self.home_pressed()
+            elif name == "menu":
+                await self.menu_pressed()
+            else:
+                await inputs.key(name)
+        except Exception:
+            log.exception("геймпад: ошибка кнопки %s", name)
+
+    async def audio_auto_loop(self, interval: float = 3.0) -> None:
+        """Автовыбор выхода: подключили наушники — звук туда, отключили — обратно на телевизор."""
+        while True:
+            await asyncio.sleep(interval)
+            if self.config.get("ui.audio_auto", True) is False:
+                continue
+            try:
+                if await self._audio_auto_apply():
+                    await self.broadcast("devices", await self.devices_state())
+            except Exception:
+                log.exception("ошибка автовыбора аудиовыхода")
 
     async def _devices_soon(self) -> None:
         """Пока помощник Wi-Fi работает — обновлять настройки (поиск ~5 с, подключение до 25 с)."""
@@ -536,7 +632,12 @@ class Manager:
             return await self.devices_state()
         if method == "audio.output":
             try:
-                await devices.set_output(params.get("id"))
+                if params.get("id") == 0:   # «Авто»
+                    self.config.set_ui("audio_auto", True)
+                    await self._audio_auto_apply()
+                else:
+                    await devices.set_output(params.get("id"))
+                    self.config.set_ui("audio_auto", False)   # выбрали руками — не перебивать
             except ValueError as exc:
                 raise protocol.ProtocolError("bad_params", str(exc)) from None
             await self.broadcast("devices", await self.devices_state())
@@ -622,6 +723,7 @@ class Manager:
             if self.standby or tv_off:
                 # телевизор выключен (в т.ч. своим пультом) — включить его на входе приставки
                 self.standby = True
+                self._wake_tv_at = time.monotonic()
                 await self.exit_standby(tv_on=True)
                 return {"action": "wake"}
             try:
@@ -811,6 +913,10 @@ class Manager:
         asyncio.create_task(self.cec.loop())
         asyncio.create_task(self.auto_standby_loop())
         asyncio.create_task(self.wifi_watch())
+        asyncio.create_task(self.audio_auto_loop())
+        asyncio.create_task(self.input_wake_loop())
+        self.gamepads = Gamepads(self.gamepad_button)
+        asyncio.create_task(self.gamepads.loop())
         async with server:
             await server.serve_forever()
 
