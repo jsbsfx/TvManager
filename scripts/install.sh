@@ -89,9 +89,11 @@ echo "$PREFIX/src" | sudo tee "$SITE/home_tv.pth" >/dev/null
 sudo ln -sf "$PREFIX/bin/home-tv-ctl" /usr/local/bin/home-tv-ctl
 sudo ln -sf "$PREFIX/bin/home-tv-doctor" /usr/local/bin/home-tv-doctor
 sudo mkdir -p /etc/home-tv
-# Настройки дома: deploy/site/config.toml (HOME_TV_SITE_CONFIG=<файл> — свой вариант)
-SITE_CONFIG="${HOME_TV_SITE_CONFIG:-$REPO/deploy/site/config.toml}"
-if [ -f "$SITE_CONFIG" ]; then
+# Настройки дома живут только на приставке (/etc/home-tv/config.toml), в git их нет.
+# Установщик их не трогает; HOME_TV_SITE_CONFIG=<файл> — поставить свой (пример:
+# deploy/site/config.example.toml). Город и Home Assistant можно задать и с пульта.
+SITE_CONFIG="${HOME_TV_SITE_CONFIG:-}"
+if [ -n "$SITE_CONFIG" ]; then
   install_file "$SITE_CONFIG" /etc/home-tv/config.toml 0644
 else
   sudo test -f /etc/home-tv/config.toml || printf '# Локальные переопределения Home TV (см. %s/config/default.toml)\n' "$PREFIX" | sudo tee /etc/home-tv/config.toml >/dev/null

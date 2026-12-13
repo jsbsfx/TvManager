@@ -1,0 +1,24 @@
+# Пример настроек своего дома → скопируйте в /etc/home-tv/config.toml (или запустите
+# install.sh с HOME_TV_SITE_CONFIG=<ваш файл>). Значения по умолчанию — config/default.toml.
+# Город и Home Assistant удобнее задать с пульта: Настройки → Погода и Home Assistant.
+# Секретов здесь нет: токен Home Assistant — только в ~tv/.config/home-tv/secrets.toml (0600).
+
+[home_assistant]
+url = "http://192.168.1.10:8123"
+outdoor_entity = "sensor.outdoor_temperature"
+indoor_entity = "sensor.living_room_temperature"
+indoor_label = "Гостиная"
+
+[weather]
+place = "Москва"
+latitude = 55.7558
+longitude = 37.6173
+
+[network]
+nas_host = "192.168.1.100"
+
+[plex]
+server_url = "http://192.168.1.100:32400"
+
+[lampa]
+torrserver_url = "http://192.168.1.100:8090"

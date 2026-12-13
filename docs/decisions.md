@@ -42,7 +42,7 @@
   и проверяет схему (только http/https). Sandbox Chromium не отключается.
 - **HTTP вместо HTTPS**: TLS к lampa.mx у провайдера обрывается (handshake failure на
   Cloudflare), по HTTP приложение отдаётся целиком. Заодно нет mixed content с TorrServer
-  (`http://192.168.1.100:8090`, MatriX.145.1). Предупреждение HTTPS-First отключено политикой
+  (`http://<NAS>:8090`, MatriX.145.1). Предупреждение HTTPS-First отключено политикой
   `HttpsOnlyMode=disallowed` (расширение Flatpak `org.chromium.Chromium.Policy.home-tv`,
   файл `deploy/chromium/home-tv.json`) — она действует только на Chromium этого NUC.
 - **Доступ к TorrServer**: Chromium (Local/Private Network Access) блокирует запросы
@@ -50,7 +50,7 @@
   Проверено headless-тестом (`--ip-address-space-overrides`): без политик — `Permission was
   denied ... local address space` / `not a secure context`. Решение — политики
   `OverrideSecurityRestrictionsOnInsecureOrigin` и `LocalNetworkAccessAllowedForUrls`
-  только для `http://lampa.mx`; после них запрос к `http://192.168.1.100:8090/echo` проходит.
+  только для `http://lampa.mx`; после них запрос к `http://<NAS>:8090/echo` проходит.
 - **Выход из Lampa**: в браузерной версии Lampa «Выход» (ядро и плагин «Выход в меню»)
   ничего не закрывает — команды выхода есть только для ТВ-платформ. Расширение Chromium
   `deploy/chromium/exit-ext` ловит `Lampa.Activity.out()` (меню «Выход») и выход ядра

@@ -2,11 +2,14 @@
 # Не редактируйте этот файл: переопределяйте значения в /etc/home-tv/config.toml
 # или ~/.config/home-tv/config.toml. Секреты — только в ~/.config/home-tv/secrets.toml (0600).
 
+# Адреса своей сети, город, Home Assistant — в /etc/home-tv/config.toml (пример:
+# deploy/site/config.example.toml) или с пульта: Настройки → Погода и Home Assistant.
+
 [network]
-nas_host = "192.168.1.100"
+nas_host = ""   # например "192.168.1.100"
 
 [plex]
-server_url = "http://192.168.1.100:32400"
+server_url = ""   # например "http://192.168.1.100:32400" (только для home-tv-doctor)
 max_quality = "1080p"
 # токен для ряда «Продолжить просмотр» хранится в secrets.toml: plex_token = "..."
 
@@ -14,12 +17,12 @@ max_quality = "1080p"
 # HTTP: TLS к lampa.mx у провайдера обрывается (handshake failure), а приложение
 # по HTTP отдаётся целиком; заодно нет mixed content с TorrServer по HTTP.
 url = "http://lampa.mx"
-torrserver_url = "http://192.168.1.100:8090"
+torrserver_url = ""   # например "http://192.168.1.100:8090" (только для home-tv-doctor)
 
 [kodi]
 # Соответствие серверных путей Plex и SMB для PlexKodiConnect (Native Direct Paths).
 # Пример, заполняется после согласования:
-# path_map = [ { server = "/volume1/video/Movies", smb = "smb://192.168.1.100/video/Movies" } ]
+# path_map = [ { server = "/volume1/video/Movies", smb = "smb://nas.local/video/Movies" } ]
 path_map = []
 jsonrpc_port = 8081
 
@@ -117,18 +120,16 @@ pin_ttl_s = 120
 
 [weather]
 enabled = true
-place = "Москва"
-# координаты из геокодера Open-Meteo
-latitude = 55.7558
-longitude = 37.6173
+# город — с пульта (поиск по названию) или здесь: place, latitude, longitude
+place = ""
 refresh_min = 15
 
 [home_assistant]
-url = "http://192.168.1.10:8123"
-# entity_id сенсоров (заполняются после подключения токена)
+url = ""   # например "http://192.168.1.10:8123" — или с пульта
+# entity_id сенсоров (выбираются с пульта из списка)
 outdoor_entity = ""
 indoor_entity = ""
-indoor_label = "Гостиная"
+indoor_label = "Дома"
 refresh_s = 60
 
 [gamepad]
