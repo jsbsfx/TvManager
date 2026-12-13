@@ -60,10 +60,27 @@ FocusScope {
         var c = (bt.devices || []).filter(function (d) { return d.connected })
         return c.length ? c.map(function (d) { return d.name }).join(", ") : "OK — устройства"
     }
+    function speedLabel(mbit) {
+        if (!mbit) return ""
+        return mbit >= 1000 ? (Math.round(mbit / 100) / 10).toString().replace(".", ",") + " Гбит/с" : mbit + " Мбит/с"
+    }
+    function ethValue() {
+        if (wf.eth_on === false) return "Выкл — трафик через Wi-Fi"
+        var l = wf.eth_link || {}
+        if (!l.carrier) return "Вкл · кабель не подключён"
+        return "Вкл · " + (speedLabel(l.speed) || "скорость неизвестна") + (l.duplex === "half" ? " (полудуплекс)" : "")
+    }
+    function networkSummary() {
+        var parts = []
+        var l = wf.eth_link || {}
+        if (wf.eth_on !== false && l.carrier) parts.push("кабель " + (speedLabel(l.speed) || ""))
+        if (wf.connected) parts.push("Wi-Fi " + (wf.bitrate ? speedLabel(wf.bitrate) : wf.connected))
+        return parts.length ? parts.join(" · ") : ((net.addresses || []).length ? "подключено" : "нет подключения")
+    }
     function wifiValue() {
         if (!wf.available) return wf.error || "нет адаптера"
         if (wf.busy === "connect") return "подключаю…"
-        if (wf.connected) return wf.connected + (wf.ip ? "" : " (без адреса)")
+        if (wf.connected) return wf.connected + (wf.ip ? (wf.bitrate ? " · " + speedLabel(wf.bitrate) : "") : " (без адреса)")
         return wf.saved ? "не подключено" : "OK — выбрать сеть"
     }
     // Авто (0) → выходы по очереди → снова Авто
@@ -153,7 +170,7 @@ FocusScope {
         { key: "bluetooth", title: "Bluetooth-наушники", value: btValue() }
     ] : section === "network" ? [
         { key: "wifi", title: "Wi-Fi", value: wifiValue() },
-        { key: "ethernet", title: "Проводная сеть" + (wf.eth ? " (" + wf.eth + ")" : ""), value: wf.eth_on === false ? "Выкл — трафик через Wi-Fi" : "Вкл" },
+        { key: "ethernet", title: "Проводная сеть" + (wf.eth ? " (" + wf.eth + ")" : ""), value: ethValue() },
         { key: "network", title: "Адреса", value: (net.addresses || []).map(function (a) { return a.iface + " " + a.ip }).join(", ") || "нет подключения" },
         { key: "hostname", title: "Имя устройства", value: net.hostname || "" },
         { key: "webremote", title: "Веб-пульт с телефона", value: "OK — показать код и QR" }
@@ -184,7 +201,7 @@ FocusScope {
         { key: "sec:screen", title: "Экран и плитки", value: (resLabels[resCurrent()] || resCurrent()) + ", " + label(themeLabels, ui.theme || "dark").toLowerCase() },
         { key: "sec:sound", title: "Звук", value: outputTitle() },
         { key: "bluetooth", title: "Bluetooth", value: btValue() },
-        { key: "sec:network", title: "Сеть и Wi-Fi", value: wf.connected ? "Wi-Fi: " + wf.connected : ((net.addresses || []).length ? "кабель" : "нет подключения") },
+        { key: "sec:network", title: "Сеть и Wi-Fi", value: networkSummary() },
         { key: "sec:apps", title: "Приложения", value: "сон в фоне: " + freezeLabel() },
         { key: "sec:weather", title: "Погода и Home Assistant", value: (ha.place || "город не выбран") + (ha.url ? " · HA: " + haStatus() : "") },
         { key: "sec:power", title: "Питание и HDMI-CEC", value: "автоожидание: " + standbyLabel() }

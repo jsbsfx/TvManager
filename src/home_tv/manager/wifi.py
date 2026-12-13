@@ -73,7 +73,26 @@ def parse_link(text: str) -> dict:
     m = re.search(r"signal: (-?\d+)", text)
     if m:
         out["signal"] = int(m.group(1))
+    m = re.search(r"tx bitrate: ([\d.]+) MBit/s", text)
+    if m:
+        out["bitrate"] = round(float(m.group(1)))
     return out
+
+
+def eth_link(dev: str, sysfs: str = "/sys/class/net") -> dict:
+    """Скорость кабеля: {"carrier", "speed" (Мбит/с или None), "duplex"} из sysfs."""
+    def read(name: str) -> str:
+        try:
+            return Path(f"{sysfs}/{dev}/{name}").read_text().strip()
+        except (OSError, ValueError):
+            return ""
+    carrier = read("carrier") == "1"
+    try:
+        speed = int(read("speed"))
+    except ValueError:
+        speed = 0
+    return {"carrier": carrier, "speed": speed if carrier and speed > 0 else None,
+            "duplex": read("duplex") if carrier else ""}
 
 
 async def state() -> dict:
@@ -101,6 +120,8 @@ async def state() -> dict:
         "error": st.get("error") or "",
         "eth": wired() or "",
         "eth_on": link_up(wired()) if wired() else True,
+        "eth_link": eth_link(wired()) if wired() else {},
+        "bitrate": cur.get("bitrate"),
     }
 
 

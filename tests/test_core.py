@@ -1172,3 +1172,16 @@ def test_android_tiles_catalog(tmp_path):
     assert m.name == "Плеер Пример" and m.install.get("auto") and aa.package_of(m) == "org.example.player"
     assert m.public()["letters"] == "П"
     assert len(aa.tile_id("com." + "x" * 80)) <= 48
+
+
+def test_eth_link_and_bitrate(tmp_path):
+    from home_tv.manager import wifi
+    d = tmp_path / "eno1"
+    d.mkdir()
+    (d / "carrier").write_text("1\n"); (d / "speed").write_text("1000\n"); (d / "duplex").write_text("full\n")
+    assert wifi.eth_link("eno1", str(tmp_path)) == {"carrier": True, "speed": 1000, "duplex": "full"}
+    (d / "carrier").write_text("0\n"); (d / "speed").write_text("-1\n")
+    assert wifi.eth_link("eno1", str(tmp_path)) == {"carrier": False, "speed": None, "duplex": ""}
+    st = wifi.parse_link("Connected to aa (on wlan0)\n\tSSID: Home\n\tsignal: -40 dBm\n"
+                         "\ttx bitrate: 866.7 MBit/s VHT-MCS 9 80MHz short GI VHT-NSS 2\n")
+    assert st["bitrate"] == 867
