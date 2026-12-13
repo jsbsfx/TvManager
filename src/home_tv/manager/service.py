@@ -361,7 +361,10 @@ class Manager:
     async def wake_tv(self, reason: str) -> None:
         """Включить телевизор (и выйти из ожидания) — кнопка пульта/геймпада при выключенном ТВ."""
         now = time.monotonic()
-        if now - self._wake_tv_at < 15 or self.config.get("ui.wake_tv_on_input", True) is False:
+        # пока идёт попытка включения (до 30 с, телевизор мог ещё засыпать) — не сбивать её;
+        # после неудачи следующая кнопка пробует снова сразу
+        if (self.cec.turning_on or now - self._wake_tv_at < 1.0
+                or self.config.get("ui.wake_tv_on_input", True) is False):
             return
         if not (self.standby or self._tv_is_off()):
             return

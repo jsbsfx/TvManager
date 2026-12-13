@@ -140,7 +140,8 @@ class Cec:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._lock = threading.Lock()
         self._standby_votes = 0
-        self._quiet_until = 0.0             # после старта/пробуждения не реагировать на «выключен»
+        self._quiet_until = 0.0
+        self._turning_on = False             # после старта/пробуждения не реагировать на «выключен»
 
     @property
     def available(self) -> bool:
@@ -311,21 +312,35 @@ class Cec:
         if data and len(data) >= 2 and data[0] == REPORT_POWER_STATUS:
             self._tv_power(data[1])
 
-    async def tv_on(self, attempts: int = 6) -> None:
+    @property
+    def turning_on(self) -> bool:
+        return self._turning_on
+
+    async def tv_on(self, timeout_s: float = 30.0) -> bool:
         """Включить телевизор и переключить его на вход приставки. Пока телевизор
-        засыпает (несколько секунд после выключения), Image View On он игнорирует —
-        повторяем, пока не включится."""
+        засыпает (у Sony — до ~15 с после выключения), Image View On он игнорирует —
+        повторяем, пока не включится (до timeout_s). Одновременно — одна попытка."""
+        if self._turning_on:
+            return False
+        self._turning_on = True
         log.info("CEC: включаю телевизор")
-        for i in range(attempts):
-            await self.send(TV, bytes([IMAGE_VIEW_ON]))
-            await asyncio.sleep(0.3)
-            await self.send(BROADCAST, bytes([ACTIVE_SOURCE]) + self._pa_bytes())
-            self.active = True
-            await asyncio.sleep(2.0)
-            await self.poll_tv()
-            if self.tv_power in (POWER_ON, POWER_TO_ON):
-                return
-        log.warning("CEC: телевизор не включился")
+        loop = asyncio.get_running_loop()
+        end = loop.time() + timeout_s
+        try:
+            while True:
+                await self.send(TV, bytes([IMAGE_VIEW_ON]))
+                await asyncio.sleep(0.3)
+                await self.send(BROADCAST, bytes([ACTIVE_SOURCE]) + self._pa_bytes())
+                self.active = True
+                await asyncio.sleep(2.0)
+                await self.poll_tv()
+                if self.tv_power in (POWER_ON, POWER_TO_ON):
+                    return True
+                if loop.time() >= end:
+                    log.warning("CEC: телевизор не включился за %.0f с", timeout_s)
+                    return False
+        finally:
+            self._turning_on = False
 
     async def tv_standby(self) -> None:
         log.info("CEC: выключаю телевизор")

@@ -1054,8 +1054,10 @@ def test_wifi_helper_scan_parse():
     assert h.valid("Home", "12345678") and not h.valid("Home", "short")
     # тестовый вектор IEEE 802.11i: пароль «password», сеть «IEEE»
     assert h.psk_hex("IEEE", "password") == "f42c6fc52df0ebef9ebb4b90b38a5f902e83fe1b135a70e23aed762e9710a12e"
-    conf = h.wpa_conf("Дом", "password")
-    assert "ssid=" + "Дом".encode().hex() in conf and "password" not in conf.split("network=")[1]
+    conf = h.wpa_conf("Дом", "s3cretpass")
+    assert "ssid=" + "Дом".encode().hex() in conf and "s3cretpass" not in conf     # пароль не открытым текстом
+    assert "key_mgmt=SAE" in conf and "sae_password=" + b"s3cretpass".hex() in conf and "sae_pwe=2" in conf
+    assert "key_mgmt=WPA-PSK WPA-PSK-SHA256" in h.wpa_conf("Дом", "a" * 64)        # готовый ключ — только WPA2
     assert "key_mgmt=NONE" in h.wpa_conf("Open", "")
 
 

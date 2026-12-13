@@ -12,7 +12,7 @@
   eth_on   — пустой: включить проводную сеть обратно.
 Результат — /run/home-tv-wifi/state.json (каталог root, читают все; паролей в нём нет).
 
-Подключение — wpa_supplicant@<iface> (конфиг 0600, ключ PSK вместо пароля) и свой файл
+Подключение — wpa_supplicant@<iface> (конфиг 0600: ключ PSK для WPA2, пароль для WPA3) и свой файл
 systemd-networkd только для Wi-Fi-интерфейса: проводной eno1 (netplan) не трогаем, у Wi-Fi
 метрика маршрута хуже — при подключённом кабеле интернет идёт по кабелю.
 """
@@ -200,14 +200,23 @@ def psk_hex(ssid, psk):
 
 
 def wpa_conf(ssid, psk):
+    """WPA2 (ключ PSK) и WPA3 (SAE): WPA3-сетям нужен сам пароль — он в файле 0600 (root),
+    в hex, как требует формат wpa_supplicant для произвольных символов."""
     net = [f"  ssid={ssid.encode('utf-8').hex()}", "  scan_ssid=1"]
-    if psk:
-        net += ["  key_mgmt=WPA-PSK WPA-PSK-SHA256", f"  psk={psk_hex(ssid, psk)}", "  ieee80211w=1"]
+    if psk and re.fullmatch(r"[0-9a-fA-F]{64}", psk):
+        net += ["  key_mgmt=WPA-PSK WPA-PSK-SHA256", f"  psk={psk.lower()}", "  ieee80211w=1"]
+    elif psk:
+        net += ["  key_mgmt=SAE FT-SAE WPA-PSK WPA-PSK-SHA256 FT-PSK",
+                f"  psk={psk_hex(ssid, psk)}",
+                f"  sae_password={psk.encode('ascii').hex()}",
+                "  ieee80211w=1"]
     else:
         net += ["  key_mgmt=NONE"]
     return ("# Home TV: Wi-Fi из настроек приставки (home-tv-wifi)\n"
             f"# ssid: {json.dumps(ssid)}\n"
-            "ctrl_interface=/run/wpa_supplicant\nupdate_config=0\n\nnetwork={\n" + "\n".join(net) + "\n}\n")
+            "ctrl_interface=/run/wpa_supplicant\nupdate_config=0\n"
+            "sae_pwe=2\n"   # WPA3: и hunting-and-pecking, и hash-to-element (SAE-H2E)
+            "\nnetwork={\n" + "\n".join(net) + "\n}\n")
 
 
 def network_file(dev):
